@@ -1,4 +1,5 @@
 use axum::{routing::get, Json, Router};
+use axum::routing::patch as axum_patch;
 use serde_json::json;
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -23,6 +24,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/agents", get(api::agents::list).post(api::agents::create))
         .route("/api/agents/:id", get(api::agents::get_one).patch(api::agents::patch).delete(api::agents::delete_))
         .route("/api/agents/by-matricule/:matricule", get(api::agents::get_by_matricule))
+        .route("/api/grades", get(api::grades::list).post(api::grades::create))
+        .route("/api/grades/:id", axum_patch(api::grades::patch).delete(api::grades::delete_))
+        .route("/api/corps", get(api::corps::list).post(api::corps::create))
+        .route("/api/corps/:id", axum_patch(api::corps::patch).delete(api::corps::delete_))
         .with_state(state)
         .layer(cors)
 }
