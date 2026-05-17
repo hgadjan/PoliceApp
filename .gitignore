@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+src-tauri/target/
+
+# Next.js
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Env
+.env
+.env.*.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# App data (local DB, photos)
+*.sqlite
+*.sqlite-journal
+photos/
+
+# Tauri build artifacts
+src-tauri/target/
+src-tauri/WixTools/
