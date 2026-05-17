@@ -45,11 +45,11 @@ export function AgentForm({ initial }: Props) {
       if (initial) {
         await update.mutateAsync({ id: initial.id, data: values });
         notifications.show({ color: "green", message: "Agent mis à jour" });
-        router.push(`/agents/${initial.id}`);
+        router.push(`/agents/detail?id=${initial.id}`);
       } else {
         const created = await create.mutateAsync(values);
         notifications.show({ color: "green", message: "Agent créé" });
-        router.push(`/agents/${created.id}`);
+        router.push(`/agents/detail?id=${created.id}`);
       }
     } catch (e: unknown) {
       notifications.show({ color: "red", message: e instanceof Error ? e.message : "Erreur" });

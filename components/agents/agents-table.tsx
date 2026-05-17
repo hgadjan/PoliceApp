@@ -56,8 +56,8 @@ export function AgentsTable({ agents, selectedIds, onToggle, onToggleAll, allSel
             <Table.Td><StatusBadge statut={a.statut} /></Table.Td>
             <Table.Td>
               <Group gap={4} justify="flex-end">
-                <Tooltip label="Voir"><ActionIcon component={Link} href={`/agents/${a.id}`} variant="subtle"><IconEye size={16} /></ActionIcon></Tooltip>
-                <Tooltip label="Modifier"><ActionIcon component={Link} href={`/agents/${a.id}/modifier`} variant="subtle"><IconPencil size={16} /></ActionIcon></Tooltip>
+                <Tooltip label="Voir"><ActionIcon component={Link} href={`/agents/detail?id=${a.id}`} variant="subtle"><IconEye size={16} /></ActionIcon></Tooltip>
+                <Tooltip label="Modifier"><ActionIcon component={Link} href={`/agents/modifier?id=${a.id}`} variant="subtle"><IconPencil size={16} /></ActionIcon></Tooltip>
                 <Tooltip label="Carte (à venir)"><ActionIcon variant="subtle" disabled><IconId size={16} /></ActionIcon></Tooltip>
               </Group>
             </Table.Td>

@@ -31,7 +31,7 @@ export function AgentDetail({ agent }: { agent: Agent }) {
               <Text size="sm" c="dimmed">Matricule {agent.matricule} — {grade?.libelle ?? "?"}</Text>
             </Box>
             <Group gap="sm">
-              <Button component={Link} href={`/agents/${agent.id}/modifier`} leftSection={<IconPencil size={14} />} variant="default">Modifier</Button>
+              <Button component={Link} href={`/agents/modifier?id=${agent.id}`} leftSection={<IconPencil size={14} />} variant="default">Modifier</Button>
               <Button leftSection={<IconId size={14} />} disabled>Générer carte (à venir)</Button>
             </Group>
           </Group>

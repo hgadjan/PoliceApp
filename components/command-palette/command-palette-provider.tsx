@@ -12,7 +12,7 @@ export function CommandPaletteProvider() {
     id: `agent-${a.id}`,
     label: `${a.nom} ${a.prenom}`,
     description: `${a.matricule}`,
-    onClick: () => router.push(`/agents/${a.id}`),
+    onClick: () => router.push(`/agents/detail?id=${a.id}`),
     leftSection: <IconUser size={16} />,
   }));
 
