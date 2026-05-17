@@ -1,0 +1,16 @@
+/* Note : Inter via CDN comme fallback léger — pas de bloquant build si réseau down. */
+@import url('https://rsms.me/inter/inter.css');
+
+* { box-sizing: border-box; }
+html, body { padding: 0; margin: 0; }
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 13px;
+  background: #f8fafc;
+  color: #0f172a;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.mono {
+  font-family: 'JetBrains Mono', 'Menlo', 'Monaco', monospace;
+}

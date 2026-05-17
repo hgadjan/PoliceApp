@@ -1,18 +1,41 @@
-import type { Metadata } from "next";
+"use client";
 
-export const metadata: Metadata = {
-  title: "PoliceApp",
-  description: "Application de gestion pour la Police Nationale du Niger",
-};
+import { MantineProvider, createTheme } from "@mantine/core";
+import { ModalsProvider } from "@mantine/modals";
+import { Notifications } from "@mantine/notifications";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "@/lib/query-client";
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+import "@mantine/core/styles.css";
+import "@mantine/notifications/styles.css";
+import "@mantine/dates/styles.css";
+import "@mantine/spotlight/styles.css";
+import "./globals.css";
+
+const theme = createTheme({
+  fontFamily: "Inter, sans-serif",
+  fontFamilyMonospace: "JetBrains Mono, Menlo, monospace",
+  defaultRadius: 7,
+  primaryColor: "dark",
+  primaryShade: 9,
+});
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="fr">
-      <body>{children}</body>
+      <head>
+        <title>Police App</title>
+      </head>
+      <body>
+        <QueryClientProvider client={queryClient}>
+          <MantineProvider theme={theme}>
+            <ModalsProvider>
+              <Notifications position="top-right" />
+              {children}
+            </ModalsProvider>
+          </MantineProvider>
+        </QueryClientProvider>
+      </body>
     </html>
   );
 }
