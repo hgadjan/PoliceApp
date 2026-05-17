@@ -1,0 +1,36 @@
+// src-tauri/src/server.rs
+use axum::{routing::get, Json, Router};
+use serde_json::json;
+use sqlx::SqlitePool;
+use std::sync::Arc;
+use tower_http::cors::{Any, CorsLayer};
+
+#[derive(Clone)]
+pub struct AppState {
+    pub pool: SqlitePool,
+}
+
+pub fn build_router(state: AppState) -> Router {
+    let cors = CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods(Any)
+        .allow_headers(Any);
+
+    Router::new()
+        .route("/api/health", get(health))
+        .with_state(Arc::new(state))
+        .layer(cors)
+}
+
+async fn health() -> Json<serde_json::Value> {
+    Json(json!({ "status": "ok" }))
+}
+
+pub async fn run_server(state: AppState, port: u16) -> anyhow::Result<()> {
+    let app = build_router(state);
+    let addr = format!("127.0.0.1:{}", port);
+    let listener = tokio::net::TcpListener::bind(&addr).await?;
+    tracing::info!("axum server listening on http://{}", addr);
+    axum::serve(listener, app).await?;
+    Ok(())
+}
