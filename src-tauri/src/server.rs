@@ -28,6 +28,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/grades/:id", axum_patch(api::grades::patch).delete(api::grades::delete_))
         .route("/api/corps", get(api::corps::list).post(api::corps::create))
         .route("/api/corps/:id", axum_patch(api::corps::patch).delete(api::corps::delete_))
+        .route("/api/photos/:matricule", get(api::photos::serve).post(api::photos::upload))
+        .route("/api/stats", get(api::stats::stats))
         .with_state(state)
         .layer(cors)
 }
