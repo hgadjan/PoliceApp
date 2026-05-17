@@ -1,6 +1,8 @@
 pub mod db;
 pub mod error;
 pub mod server;
+pub mod api;
+pub mod models;
 
 use server::AppState;
 

@@ -1,9 +1,9 @@
-// src-tauri/src/server.rs
 use axum::{routing::get, Json, Router};
 use serde_json::json;
 use sqlx::SqlitePool;
 use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
+use crate::api;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -11,6 +11,8 @@ pub struct AppState {
 }
 
 pub fn build_router(state: AppState) -> Router {
+    let state = Arc::new(state);
+
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)
@@ -18,7 +20,10 @@ pub fn build_router(state: AppState) -> Router {
 
     Router::new()
         .route("/api/health", get(health))
-        .with_state(Arc::new(state))
+        .route("/api/agents", get(api::agents::list).post(api::agents::create))
+        .route("/api/agents/:id", get(api::agents::get_one).patch(api::agents::patch).delete(api::agents::delete_))
+        .route("/api/agents/by-matricule/:matricule", get(api::agents::get_by_matricule))
+        .with_state(state)
         .layer(cors)
 }
 
