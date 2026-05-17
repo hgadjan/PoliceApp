@@ -25,7 +25,7 @@ Application desktop de gestion des agents de police nationale.
 └──────────────────────────────────────────────┘
 ```
 
-Stockage local : `~/Library/Application Support/ne.gov.policeapp/` (macOS)
+Stockage local : `~/Library/Application Support/ne.gov.PoliceApp.PoliceApp/` (macOS)
 
 ## Développement
 
