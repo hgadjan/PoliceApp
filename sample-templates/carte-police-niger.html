@@ -4,12 +4,15 @@
 <meta charset="UTF-8">
 <title>Carte Police Niger</title>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  body { margin: 0; padding: 0; font-family: 'Inter', system-ui, sans-serif; color: #0f172a; }
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+    color: #1a1a1a;
+  }
 
-  /* ID-1 portrait — matches the 573x899 source images (ratio ~0.637) */
+  /* ID-1 portrait — matches the 573x899 source images */
   .page {
     position: relative;
     width: 54mm;
@@ -20,127 +23,110 @@
     page-break-after: always;
   }
 
-  /* Upload these in /templates → Assets with EXACTLY these filenames */
-  .recto { background-image: url('http://127.0.0.1:8765/api/templates/assets/recto.png'); }
-  .verso { background-image: url('http://127.0.0.1:8765/api/templates/assets/verso.png'); }
+  /* Background images uploaded via /templates → Assets */
+  /* Page 1 (POLICE side, with photo + grade) uses verso.png */
+  .police-side  { background-image: url('http://127.0.0.1:8765/api/templates/assets/verso.png'); }
+  /* Page 2 (CARTE D'IDENTITE side, with all fields) uses recto.png */
+  .data-side    { background-image: url('http://127.0.0.1:8765/api/templates/assets/recto.png'); }
 
-  /* ============ RECTO ============
-     Background reserves:
-       - top ~11mm  : "CARTE D'IDENTITE PROFESSIONNELLE" title
-       - bottom ~55mm onwards : pre-printed signature + stamp
-     Free zone for agent data : ~12mm to ~54mm vertical
+  /* ============ PAGE 1 : POLICE side ============
+     Overlays: grade box (above "Autorisé à requérir") and photo (right of it).
   */
+
+  .grade-box {
+    position: absolute;
+    top: 40mm;
+    left: 5mm;
+    right: 5mm;
+    height: 6.5mm;
+    border: 0.6mm solid #c0392b;
+    background: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11pt;
+    font-weight: 800;
+    color: #c0392b;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
 
   .photo {
     position: absolute;
-    top: 14mm;
-    left: 4mm;
-    width: 20mm;
-    height: 26mm;
+    top: 53mm;
+    right: 3mm;
+    width: 25mm;
+    height: 28mm;
     object-fit: cover;
-    border: 0.3mm solid rgba(0, 0, 0, 0.25);
+    border: 0.4mm solid rgba(0, 0, 0, 0.25);
     background: #e2e8f0;
   }
 
-  .fields {
+  /* ============ PAGE 2 : CARTE D'IDENTITE side ============
+     The recto.png image contains:
+       - Top : "CARTE D'IDENTITE PROFESSIONNELLE" title (~12mm)
+       - Bottom : pre-printed signature + stamp (~from 60mm)
+     Free zone for agent data : ~14mm to ~58mm
+  */
+
+  .data-fields {
     position: absolute;
     top: 14mm;
-    left: 27mm;
-    right: 3mm;
-    display: flex;
-    flex-direction: column;
-    gap: 1.6mm;
-  }
-  .field-label {
-    font-size: 4.5pt;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: rgba(15, 23, 42, 0.55);
-    line-height: 1;
-    margin-bottom: 0.3mm;
-  }
-  .field-value {
-    font-size: 7pt;
-    font-weight: 700;
-    color: #0f172a;
-    line-height: 1.05;
-  }
-
-  .num-carte-strip {
-    position: absolute;
-    top: 42mm;
     left: 4mm;
-    width: 20mm;
-    text-align: center;
-    font-size: 6.5pt;
-    font-weight: 700;
-    color: white;
-    background: rgba(15, 23, 42, 0.88);
-    padding: 0.8mm 0;
-    border-radius: 0.8mm;
-    letter-spacing: 0.05em;
-  }
-
-  .extra-info {
-    position: absolute;
-    top: 46mm;
-    left: 27mm;
-    right: 3mm;
+    right: 4mm;
     display: flex;
     flex-direction: column;
-    gap: 1.4mm;
+    gap: 1.8mm;
+  }
+
+  .num-carte {
+    font-size: 9pt;
+    font-weight: 800;
+    color: #0f172a;
+    text-align: center;
+    margin-bottom: 0.8mm;
+    letter-spacing: 0.03em;
+  }
+
+  .data-row {
+    font-size: 7.5pt;
+    line-height: 1.25;
+    color: #1a1a1a;
+  }
+  .data-row .k { font-weight: 700; }
+  .data-row .v { font-weight: 600; }
+
+  .emission {
+    margin-top: 1mm;
+    font-size: 7.5pt;
+    font-weight: 700;
   }
 </style>
 </head>
 <body>
 
-<!-- ============ RECTO ============ -->
-<section class="page recto">
+<!-- ============ PAGE 1 : POLICE side (front) ============ -->
+<section class="page police-side">
+  <div class="grade-box">{{grade_libelle_upper}}</div>
   <img class="photo" src="{{photo_url}}" alt="Photo">
-
-  <div class="fields">
-    <div>
-      <div class="field-label">Nom</div>
-      <div class="field-value">{{nom}}</div>
-    </div>
-    <div>
-      <div class="field-label">Prénom</div>
-      <div class="field-value">{{prenom}}</div>
-    </div>
-    <div>
-      <div class="field-label">Matricule</div>
-      <div class="field-value">{{matricule}}</div>
-    </div>
-    <div>
-      <div class="field-label">Grade</div>
-      <div class="field-value">{{grade_libelle}}</div>
-    </div>
-    <div>
-      <div class="field-label">Né(e) le</div>
-      <div class="field-value">{{date_naissance}}</div>
-    </div>
-  </div>
-
-  <div class="num-carte-strip">{{num_carte}}</div>
-
-  <div class="extra-info">
-    <div>
-      <div class="field-label">Lieu de naissance</div>
-      <div class="field-value">{{lieu_naissance}}</div>
-    </div>
-    <div>
-      <div class="field-label">Service</div>
-      <div class="field-value">{{service}}</div>
-    </div>
-  </div>
 </section>
 
-<!-- ============ VERSO ============
-     The verso image already contains all legal text.
-     Nothing overlaid — image rendered as-is.
--->
-<section class="page verso"></section>
+<!-- ============ PAGE 2 : CARTE D'IDENTITE side (back) ============ -->
+<section class="page data-side">
+  <div class="data-fields">
+    <div class="num-carte">N° {{num_carte}}</div>
+
+    <div class="data-row"><span class="k">Matricule :</span> <span class="v">{{matricule}}</span></div>
+    <div class="data-row"><span class="k">Nom :</span> <span class="v">{{nom}}</span></div>
+    <div class="data-row"><span class="k">Prénom :</span> <span class="v">{{prenom}}</span></div>
+    <div class="data-row"><span class="k">Date de naissance :</span> <span class="v">{{date_naissance}}</span></div>
+    <div class="data-row"><span class="k">Lieu de naissance :</span> <span class="v">{{lieu_naissance}}</span></div>
+    <div class="data-row"><span class="k">Groupe sanguin :</span> <span class="v">{{groupe_sanguin}}</span></div>
+    <div class="data-row"><span class="k">Numéro de contact :</span> <span class="v">{{telephone}}</span></div>
+
+    <div class="emission">{{lieu_emission}}, le {{date_emission}}</div>
+  </div>
+</section>
 
 </body>
 </html>
