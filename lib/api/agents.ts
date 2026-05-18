@@ -14,4 +14,6 @@ export const agentsApi = {
     return api<{ photo_path: string }>(`/api/photos/${encodeURIComponent(matricule)}`, { method: "POST", body: fd });
   },
   photoUrl: (matricule: string) => `${API_BASE}/api/photos/${encodeURIComponent(matricule)}`,
+  generateCard: (id: number) =>
+    api<Agent>(`/api/agents/${id}/generate-card`, { method: "POST" }),
 };

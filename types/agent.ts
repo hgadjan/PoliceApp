@@ -16,6 +16,7 @@ export interface Agent {
   telephone: string | null;
   photo_path: string | null;
   statut: Statut;
+  num_carte: string | null;
   created_at: string;
   updated_at: string;
 }

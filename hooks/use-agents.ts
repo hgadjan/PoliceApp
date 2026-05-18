@@ -30,3 +30,13 @@ export function useDeleteAgent() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["agents"] }); qc.invalidateQueries({ queryKey: ["stats"] }); },
   });
 }
+export function useGenerateCard() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => agentsApi.generateCard(id),
+    onSuccess: (_, id) => {
+      qc.invalidateQueries({ queryKey: ["agents"] });
+      qc.invalidateQueries({ queryKey: ["agent", id] });
+    },
+  });
+}
