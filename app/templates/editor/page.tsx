@@ -751,10 +751,47 @@ function EditorInner({ templateId }: { templateId: number | null }) {
         return;
       }
 
+      // Ctrl/Cmd + A → select all
+      if ((e.key === "a" || e.key === "A") && !isInputFocused(e)) {
+        e.preventDefault();
+        if (currentPage) {
+          setSelectedIds(currentPage.elements.map((el) => el.id));
+        }
+        return;
+      }
+
       // Ctrl/Cmd + D → duplicate
       if ((e.key === "d" || e.key === "D") && !isInputFocused(e)) {
         e.preventDefault();
         duplicateSelected();
+        return;
+      }
+
+      // Ctrl/Cmd + Shift + [ → send to back
+      if (e.key === "[" && e.shiftKey && !isInputFocused(e)) {
+        e.preventDefault();
+        if (selectedIds.length > 0) moveLayer(selectedIds, "bottom");
+        return;
+      }
+
+      // Ctrl/Cmd + Shift + ] → bring to front
+      if (e.key === "]" && e.shiftKey && !isInputFocused(e)) {
+        e.preventDefault();
+        if (selectedIds.length > 0) moveLayer(selectedIds, "top");
+        return;
+      }
+
+      // Ctrl/Cmd + [ → send backward
+      if (e.key === "[" && !e.shiftKey && !isInputFocused(e)) {
+        e.preventDefault();
+        if (selectedIds.length > 0) moveLayer(selectedIds, "down");
+        return;
+      }
+
+      // Ctrl/Cmd + ] → bring forward
+      if (e.key === "]" && !e.shiftKey && !isInputFocused(e)) {
+        e.preventDefault();
+        if (selectedIds.length > 0) moveLayer(selectedIds, "up");
         return;
       }
 
@@ -782,7 +819,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [deleteSelected, duplicateSelected, undo, redo, selectedIds, setDoc]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [deleteSelected, duplicateSelected, moveLayer, undo, redo, selectedIds, setDoc, currentPage, gridSettings]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Save ──
   const doSave = useCallback(async (nomOverride?: string) => {
