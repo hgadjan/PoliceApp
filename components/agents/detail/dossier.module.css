@@ -82,3 +82,45 @@
 .kpiValueOk {
   color: var(--active);
 }
+
+.panel {
+  border: 1px solid var(--ink);
+  background: rgba(255, 255, 255, 0.4);
+  padding: 14px 16px;
+}
+
+.panelTitle {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  margin: 0 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 6px 0;
+  border-bottom: 1px dashed rgba(42, 31, 16, 0.25);
+  font-size: 13px;
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.rowLabel {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+
+.rowValue {
+  font-weight: 600;
+}
