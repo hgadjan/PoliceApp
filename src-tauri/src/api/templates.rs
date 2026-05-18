@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use axum::Json;
 use std::sync::Arc;
 
-const SELECT_FULL: &str = "SELECT id, nom, description, html, par_defaut, created_at, updated_at FROM template";
+const SELECT_FULL: &str = "SELECT id, nom, description, html, json, par_defaut, created_at, updated_at FROM template";
 
 pub async fn list(State(s): State<Arc<AppState>>) -> AppResult<Json<Vec<Template>>> {
     let items = sqlx::query_as::<_, Template>(&format!("{} ORDER BY nom", SELECT_FULL))
@@ -57,11 +57,12 @@ pub async fn create(
             .await?;
     }
     let id: (i64,) = sqlx::query_as(
-        "INSERT INTO template (nom, description, html, par_defaut) VALUES (?1, ?2, ?3, ?4) RETURNING id",
+        "INSERT INTO template (nom, description, html, json, par_defaut) VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id",
     )
     .bind(&input.nom)
     .bind(&input.description)
     .bind(&input.html)
+    .bind(&input.json)
     .bind(input.par_defaut as i64)
     .fetch_one(&mut *tx)
     .await?;
@@ -95,12 +96,14 @@ pub async fn patch(
             nom = COALESCE(?1, nom),
             description = COALESCE(?2, description),
             html = COALESCE(?3, html),
-            par_defaut = COALESCE(?4, par_defaut)
-        WHERE id = ?5",
+            json = COALESCE(?4, json),
+            par_defaut = COALESCE(?5, par_defaut)
+        WHERE id = ?6",
     )
     .bind(&input.nom)
     .bind(&input.description)
     .bind(&input.html)
+    .bind(&input.json)
     .bind(input.par_defaut.map(|b| b as i64))
     .bind(id)
     .execute(&mut *tx)

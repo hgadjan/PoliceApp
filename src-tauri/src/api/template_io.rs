@@ -12,7 +12,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-const SELECT_FULL: &str = "SELECT id, nom, description, html, par_defaut, created_at, updated_at FROM template";
+const SELECT_FULL: &str = "SELECT id, nom, description, html, json, par_defaut, created_at, updated_at FROM template";
 
 #[derive(Serialize, Deserialize)]
 pub struct AssetEntry {
