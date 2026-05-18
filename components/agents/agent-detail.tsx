@@ -1,8 +1,9 @@
 "use client";
 import { Paper, Grid, Box, Text, Group, Button, Stack, Divider } from "@mantine/core";
-import { IconPencil, IconId } from "@tabler/icons-react";
+import { IconPencil, IconId, IconEye } from "@tabler/icons-react";
 import Link from "next/link";
 import { useState } from "react";
+import { useDisclosure } from "@mantine/hooks";
 import type { Agent } from "@/types/agent";
 import { useGrades } from "@/hooks/use-grades";
 import { useCorps } from "@/hooks/use-corps";
@@ -12,6 +13,7 @@ import { renderAgentTemplate } from "@/lib/template-engine";
 import { generateCardPdf, downloadPdf } from "@/lib/card-pdf-generator";
 import { StatusBadge } from "./status-badge";
 import { PhotoUpload } from "./photo-upload";
+import { CardPreviewModal } from "./card-preview-modal";
 import { formatDate, ageFromDate } from "@/lib/format";
 import { notifications } from "@mantine/notifications";
 
@@ -20,6 +22,7 @@ export function AgentDetail({ agent }: { agent: Agent }) {
   const { data: corps } = useCorps();
   const generate = useGenerateCard();
   const [busy, setBusy] = useState(false);
+  const [previewOpen, { open: openPreview, close: closePreview }] = useDisclosure(false);
 
   const grade = grades?.find((g) => g.id === agent.grade_id);
   const corpsObj = grade?.corps_id ? corps?.find((c) => c.id === grade.corps_id) : undefined;
@@ -72,6 +75,9 @@ export function AgentDetail({ agent }: { agent: Agent }) {
             </Box>
             <Group gap="sm">
               <Button component={Link} href={`/agents/modifier?id=${agent.id}`} leftSection={<IconPencil size={14} />} variant="default">Modifier</Button>
+              <Button leftSection={<IconEye size={14} />} variant="default" onClick={openPreview}>
+                Aperçu carte
+              </Button>
               <Button leftSection={<IconId size={14} />} onClick={handleGenerateCard} loading={busy}>
                 Générer carte
               </Button>
@@ -91,6 +97,14 @@ export function AgentDetail({ agent }: { agent: Agent }) {
           </Stack>
         </Grid.Col>
       </Grid>
+
+      <CardPreviewModal
+        agent={agent}
+        grade={grade}
+        corps={corpsObj}
+        opened={previewOpen}
+        onClose={closePreview}
+      />
     </Paper>
   );
 }
