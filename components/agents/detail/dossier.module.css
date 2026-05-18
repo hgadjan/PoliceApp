@@ -1,0 +1,46 @@
+/* === Tokens scoped to the dossier === */
+.dossier {
+  --paper:    #f3ead4;
+  --paper-2:  #ede0bf;
+  --ink:      #2a1f10;
+  --rule:     #8b6f3a;
+  --stamp:    #b91c1c;
+  --active:   #166534;
+  --mono:     "Courier New", "Courier", monospace;
+
+  position: relative;
+  background:
+    radial-gradient(ellipse at top, rgba(120, 80, 30, 0.08), transparent 60%),
+    radial-gradient(ellipse at bottom right, rgba(120, 80, 30, 0.06), transparent 70%),
+    var(--paper);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  border: 1px solid #c8b27a;
+  border-radius: 8px;
+  padding: 28px 30px;
+  box-shadow: inset 0 0 60px rgba(120, 80, 30, 0.12);
+  overflow: hidden;
+}
+
+/* Horizontal typewriter lines, behind everything but interactive */
+.dossier::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0px,
+    transparent 26px,
+    rgba(120, 80, 30, 0.05) 26px,
+    rgba(120, 80, 30, 0.05) 27px
+  );
+  pointer-events: none;
+}
+
+/* Everything actually rendered sits above the lines */
+.dossier > * {
+  position: relative;
+  z-index: 1;
+}

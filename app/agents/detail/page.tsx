@@ -4,7 +4,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { Loader, Box } from "@mantine/core";
 import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader } from "@/components/layout/page-header";
-import { AgentDetail } from "@/components/agents/agent-detail";
+import { AgentDetailDossier } from "@/components/agents/detail/agent-detail-dossier";
 import { useAgent } from "@/hooks/use-agents";
 
 function AgentDetailContent() {
@@ -19,7 +19,7 @@ function AgentDetailContent() {
         title={data ? `${data.nom} ${data.prenom}` : "Chargement…"}
         description={<span style={{ color: "#1e3a8a", cursor: "pointer" }} onClick={() => router.push("/agents")}>← Retour à la liste</span>}
       />
-      {isLoading ? <Box p="xl" ta="center"><Loader /></Box> : data ? <AgentDetail agent={data} /> : null}
+      {isLoading ? <Box p="xl" ta="center"><Loader /></Box> : data ? <AgentDetailDossier agent={data} /> : null}
     </AppShell>
   );
 }
