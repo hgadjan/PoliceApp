@@ -56,6 +56,7 @@ export default function TemplatesPage() {
             onToggleDefault={toggleDefault}
             onEdit={setEditTarget}
             onDelete={remove}
+            isUpdating={update.isPending}
           />
         )}
       </Paper>
@@ -63,7 +64,7 @@ export default function TemplatesPage() {
       <TemplateAssetsSection />
 
       <TemplateImportModal opened={importOpened} onClose={closeImport} />
-      <TemplateEditModal template={editTarget} opened={editTarget !== null} onClose={() => setEditTarget(null)} />
+      <TemplateEditModal key={editTarget?.id} template={editTarget} opened={editTarget !== null} onClose={() => setEditTarget(null)} />
     </AppShell>
   );
 }

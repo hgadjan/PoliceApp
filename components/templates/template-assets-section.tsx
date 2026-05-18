@@ -70,7 +70,7 @@ export function TemplateAssetsSection() {
                 <Table.Td><Text size="sm" c="dimmed">{humanSize(a.size)}</Text></Table.Td>
                 <Table.Td>
                   <Group gap={4} justify="flex-end">
-                    <ActionIcon variant="subtle" color="red" onClick={() => remove(a.filename)}><IconTrash size={14} /></ActionIcon>
+                    <ActionIcon variant="subtle" color="red" aria-label="Supprimer" onClick={() => remove(a.filename)}><IconTrash size={14} /></ActionIcon>
                   </Group>
                 </Table.Td>
               </Table.Tr>

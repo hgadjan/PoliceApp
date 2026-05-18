@@ -10,9 +10,10 @@ interface Props {
   onToggleDefault: (t: Template, next: boolean) => void;
   onEdit: (t: Template) => void;
   onDelete: (t: Template) => void;
+  isUpdating?: boolean;
 }
 
-export function TemplatesTable({ templates, onToggleDefault, onEdit, onDelete }: Props) {
+export function TemplatesTable({ templates, onToggleDefault, onEdit, onDelete, isUpdating }: Props) {
   if (templates.length === 0) {
     return <Text c="dimmed" ta="center" py="xl">Aucun template. Cliquez sur « Importer un template » pour commencer.</Text>;
   }
@@ -32,7 +33,7 @@ export function TemplatesTable({ templates, onToggleDefault, onEdit, onDelete }:
           <Table.Tr key={t.id}>
             <Table.Td><Text fw={500} size="sm">{t.nom}</Text></Table.Td>
             <Table.Td><Text size="sm" c="dimmed">{t.description ?? "—"}</Text></Table.Td>
-            <Table.Td><Switch checked={t.par_defaut} onChange={(e) => onToggleDefault(t, e.currentTarget.checked)} /></Table.Td>
+            <Table.Td><Switch checked={t.par_defaut} onChange={(e) => onToggleDefault(t, e.currentTarget.checked)} disabled={isUpdating} /></Table.Td>
             <Table.Td><Text size="xs" c="dimmed">{formatDate(t.created_at)}</Text></Table.Td>
             <Table.Td>
               <Group gap={4} justify="flex-end">
