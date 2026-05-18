@@ -42,7 +42,7 @@ export function AgentDetail({ agent }: { agent: Agent }) {
       }
 
       const html = renderAgentTemplate(template.html, updated, grade, corpsObj);
-      const pdfBytes = await generateCardPdf(html);
+      const pdfBytes = await generateCardPdf(html, { pageWidthMm: 85.6, pageHeightMm: 54 });
       downloadPdf(pdfBytes, `carte-${updated.matricule}.pdf`);
       notifications.show({ color: "green", message: `Carte ${updated.num_carte} générée` });
     } catch (e) {
