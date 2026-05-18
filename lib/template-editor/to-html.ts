@@ -1,0 +1,235 @@
+import type {
+  TemplateDoc,
+  PageDoc,
+  ElementDoc,
+  TextElement,
+  ImageElement,
+  PhotoPlaceholder,
+  RectElement,
+  LineElement,
+} from "@/types/template-editor";
+
+const ASSETS_BASE = "http://127.0.0.1:8765/api/templates/assets";
+
+// ─── Page background ─────────────────────────────────────────────────────────
+
+function pageStyle(page: PageDoc): string {
+  const parts: string[] = [
+    `position: relative`,
+    `width: ${page.widthMm}mm`,
+    `height: ${page.heightMm}mm`,
+    `overflow: hidden`,
+    `box-sizing: border-box`,
+    `background-size: 100% 100%`,
+    `background-repeat: no-repeat`,
+  ];
+
+  if (page.backgroundAsset) {
+    parts.push(
+      `background-image: url('${ASSETS_BASE}/${page.backgroundAsset}')`
+    );
+  } else if (page.backgroundColor) {
+    parts.push(`background-color: ${page.backgroundColor}`);
+  }
+
+  return parts.join("; ");
+}
+
+// ─── Base positioning ─────────────────────────────────────────────────────────
+
+function baseStyle(el: ElementDoc): string {
+  const parts: string[] = [
+    `position: absolute`,
+    `left: ${el.x}mm`,
+    `top: ${el.y}mm`,
+    `width: ${el.w}mm`,
+    `height: ${el.h}mm`,
+    `box-sizing: border-box`,
+  ];
+
+  if (el.rotation !== 0) {
+    parts.push(
+      `transform: rotate(${el.rotation}deg)`,
+      `transform-origin: top left`
+    );
+  }
+
+  if (el.zIndex !== undefined && el.zIndex !== 0) {
+    parts.push(`z-index: ${el.zIndex}`);
+  }
+
+  return parts.join("; ");
+}
+
+// ─── Element renderers ────────────────────────────────────────────────────────
+
+function renderText(el: TextElement): string {
+  const justifyContent =
+    el.align === "center"
+      ? "center"
+      : el.align === "right"
+      ? "flex-end"
+      : "flex-start";
+
+  const innerStyles: string[] = [
+    `font-family: ${el.fontFamily}, sans-serif`,
+    `font-size: ${el.fontSize}pt`,
+    `font-weight: ${el.fontWeight}`,
+    `color: ${el.color}`,
+    `text-align: ${el.align}`,
+    `display: flex`,
+    `align-items: center`,
+    `justify-content: ${justifyContent}`,
+    `width: 100%`,
+    `height: 100%`,
+    `overflow: hidden`,
+  ];
+
+  if (el.italic) {
+    innerStyles.push(`font-style: italic`);
+  }
+  if (el.letterSpacing !== undefined) {
+    innerStyles.push(`letter-spacing: ${el.letterSpacing}em`);
+  }
+  if (el.lineHeight !== undefined) {
+    innerStyles.push(`line-height: ${el.lineHeight}`);
+  }
+  if (el.textTransform && el.textTransform !== "none") {
+    innerStyles.push(`text-transform: ${el.textTransform}`);
+  }
+
+  const outerStyle = baseStyle(el);
+  const inner = innerStyles.join("; ");
+
+  return `<div style="${outerStyle}"><div style="${inner}">${el.content}</div></div>`;
+}
+
+function borderStyle(border?: { color: string; widthMm: number }): string {
+  if (!border) return "";
+  return `border: ${border.widthMm}mm solid ${border.color}`;
+}
+
+function renderImage(el: ImageElement): string {
+  const styles: string[] = [
+    baseStyle(el),
+    `object-fit: ${el.fit}`,
+  ];
+  const brd = borderStyle(el.border);
+  if (brd) styles.push(brd);
+
+  return `<img src="${ASSETS_BASE}/${el.assetFilename}" style="${styles.join("; ")}" />`;
+}
+
+function renderPhoto(el: PhotoPlaceholder): string {
+  const styles: string[] = [
+    baseStyle(el),
+    `object-fit: ${el.fit}`,
+  ];
+  const brd = borderStyle(el.border);
+  if (brd) styles.push(brd);
+
+  return `<img src="{{photo_url}}" style="${styles.join("; ")}" />`;
+}
+
+function renderRect(el: RectElement): string {
+  const styles: string[] = [baseStyle(el)];
+
+  if (el.fill) {
+    styles.push(`background-color: ${el.fill}`);
+  }
+  if (el.stroke && el.strokeWidthMm) {
+    styles.push(`border: ${el.strokeWidthMm}mm solid ${el.stroke}`);
+  }
+  if (el.cornerRadiusMm) {
+    styles.push(`border-radius: ${el.cornerRadiusMm}mm`);
+  }
+
+  return `<div style="${styles.join("; ")}"></div>`;
+}
+
+function renderLine(el: LineElement): string {
+  // Override height to strokeWidthMm; width stays as element w
+  const parts: string[] = [
+    `position: absolute`,
+    `left: ${el.x}mm`,
+    `top: ${el.y}mm`,
+    `width: ${el.w}mm`,
+    `height: ${el.strokeWidthMm}mm`,
+    `background-color: ${el.stroke}`,
+    `box-sizing: border-box`,
+  ];
+
+  if (el.rotation !== 0) {
+    parts.push(
+      `transform: rotate(${el.rotation}deg)`,
+      `transform-origin: top left`
+    );
+  }
+
+  if (el.zIndex !== undefined && el.zIndex !== 0) {
+    parts.push(`z-index: ${el.zIndex}`);
+  }
+
+  return `<div style="${parts.join("; ")}"></div>`;
+}
+
+function renderElement(el: ElementDoc): string {
+  switch (el.type) {
+    case "text":
+      return renderText(el as TextElement);
+    case "image":
+      return renderImage(el as ImageElement);
+    case "photo":
+      return renderPhoto(el as PhotoPlaceholder);
+    case "rect":
+      return renderRect(el as RectElement);
+    case "line":
+      return renderLine(el as LineElement);
+  }
+}
+
+// ─── Page renderer ────────────────────────────────────────────────────────────
+
+function renderPage(page: PageDoc): string {
+  // Filter invisible elements, then sort by zIndex (stable, preserving insertion order)
+  const visible = page.elements.filter((el) => el.visible !== false);
+  const sorted = [...visible].sort(
+    (a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0)
+  );
+
+  const inner = sorted.map(renderElement).join("\n  ");
+  return `<section class="page" style="${pageStyle(page)}">\n  ${inner}\n</section>`;
+}
+
+// ─── Global styles ────────────────────────────────────────────────────────────
+
+const GLOBAL_CSS = `
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: white; }
+.page { page-break-after: always; }
+.page:last-child { page-break-after: auto; }
+`;
+
+// ─── Public API ───────────────────────────────────────────────────────────────
+
+/**
+ * Convert a TemplateDoc (JSON editor format) to an HTML string compatible
+ * with the existing PDF pipeline (card-pdf-generator.ts).
+ *
+ * {{var}} placeholders inside TextElement.content are passed through unchanged;
+ * they are substituted later by lib/template-engine.ts at render time.
+ */
+export function templateDocToHtml(doc: TemplateDoc): string {
+  const pages = doc.pages.map(renderPage).join("\n");
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>${GLOBAL_CSS}</style>
+</head>
+<body>
+${pages}
+</body>
+</html>`;
+}
