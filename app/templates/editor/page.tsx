@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useState, useEffect, useCallback } from "react";
-import { Box, Paper, Button, Group } from "@mantine/core";
+import { Box, Paper } from "@mantine/core";
 import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader } from "@/components/layout/page-header";
 import type { TemplateDoc, ElementDoc, TextElement } from "@/types/template-editor";
@@ -17,6 +17,8 @@ const EditorCanvas = dynamic(
 
 const PX_PER_MM = 6; // 54mm × 6 → 324px wide; 85.6mm × 6 → 514px tall
 
+const currentPageIdx = 0;
+
 export default function TemplateEditorPage() {
   const [doc, setDoc] = useState<TemplateDoc>(() => {
     const d = newTemplate();
@@ -25,11 +27,11 @@ export default function TemplateEditorPage() {
   });
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const page = doc.pages[0];
+  const currentPage = doc.pages[currentPageIdx];
 
   /* Derive selected element */
   const selectedElement = selectedId
-    ? page.elements.find((e) => e.id === selectedId) ?? null
+    ? currentPage.elements.find((e) => e.id === selectedId) ?? null
     : null;
 
   /* Update a single element immutably */
@@ -37,7 +39,7 @@ export default function TemplateEditorPage() {
     (id: string, patch: Partial<ElementDoc>) => {
       setDoc((prev) => {
         const pages = prev.pages.map((p, pi) => {
-          if (pi !== 0) return p;
+          if (pi !== currentPageIdx) return p;
           return {
             ...p,
             elements: p.elements.map((el) =>
@@ -55,7 +57,7 @@ export default function TemplateEditorPage() {
   const addElement = useCallback((el: ElementDoc) => {
     setDoc((prev) => {
       const pages = prev.pages.map((p, pi) => {
-        if (pi !== 0) return p;
+        if (pi !== currentPageIdx) return p;
         return { ...p, elements: [...p.elements, el] };
       });
       return { ...prev, pages };
@@ -68,7 +70,7 @@ export default function TemplateEditorPage() {
     if (!selectedId) return;
     setDoc((prev) => {
       const pages = prev.pages.map((p, pi) => {
-        if (pi !== 0) return p;
+        if (pi !== currentPageIdx) return p;
         return {
           ...p,
           elements: p.elements.filter((el) => el.id !== selectedId),
@@ -79,22 +81,63 @@ export default function TemplateEditorPage() {
     setSelectedId(null);
   }, [selectedId]);
 
+  /* Duplicate selected element */
+  const duplicateSelected = useCallback(() => {
+    if (!selectedElement) return;
+    const copy = {
+      ...selectedElement,
+      id: newElementId(),
+      x: selectedElement.x + 2,
+      y: selectedElement.y + 2,
+    } as ElementDoc;
+    addElement(copy);
+  }, [selectedElement, addElement]);
+
+  /* Move layer order by array position (index 0 = bottom, last = top) */
+  const moveLayer = useCallback(
+    (direction: "up" | "down" | "top" | "bottom") => {
+      if (!selectedElement) return;
+      setDoc((prev) => ({
+        ...prev,
+        pages: prev.pages.map((p, i) => {
+          if (i !== currentPageIdx) return p;
+          const idx = p.elements.findIndex((e) => e.id === selectedElement.id);
+          if (idx === -1) return p;
+          const arr = [...p.elements];
+          const [item] = arr.splice(idx, 1);
+          if (direction === "up") arr.splice(Math.min(idx + 1, arr.length), 0, item);
+          else if (direction === "down") arr.splice(Math.max(idx - 1, 0), 0, item);
+          else if (direction === "top") arr.push(item);
+          else arr.unshift(item);
+          return { ...p, elements: arr };
+        }),
+      }));
+    },
+    [selectedElement]
+  );
+
   /* Insert a variable into selected text element, or create a new one */
   const insertVariable = useCallback(
     (varKey: string) => {
-      if (selectedId) {
-        const el = page.elements.find((e) => e.id === selectedId);
-        if (el && el.type === "text") {
-          updateElement(selectedId, { content: el.content + `{{${varKey}}}` });
-          return;
-        }
+      const placeholder = `{{${varKey}}}`;
+      if (selectedElement?.type === "text") {
+        const sep =
+          selectedElement.content && !selectedElement.content.endsWith(" ") ? " " : "";
+        updateElement(selectedElement.id, {
+          content: selectedElement.content + sep + placeholder,
+        });
+        return;
       }
       // No text selected → add new text element with the variable
       const newEl: TextElement = {
         id: newElementId(),
         type: "text",
-        x: 10, y: 10, w: 30, h: 8, rotation: 0,
-        content: `{{${varKey}}}`,
+        x: 10,
+        y: 10,
+        w: 30,
+        h: 8,
+        rotation: 0,
+        content: placeholder,
         fontFamily: "system-ui",
         fontSize: 10,
         fontWeight: 600,
@@ -103,7 +146,7 @@ export default function TemplateEditorPage() {
       };
       addElement(newEl);
     },
-    [selectedId, page.elements, updateElement, addElement]
+    [selectedElement, updateElement, addElement]
   );
 
   /* Keyboard: Delete / Backspace removes selected element (skip if input focused) */
@@ -134,34 +177,11 @@ export default function TemplateEditorPage() {
         description="Cliquer pour sélectionner · Glisser pour déplacer · Poignées pour redimensionner / tourner"
       />
 
-      {/* Action bar */}
-      <Group mb="md" gap="sm">
-        <Button
-          variant="light"
-          color="red"
-          size="sm"
-          disabled={!selectedId}
-          onClick={deleteSelected}
-        >
-          Supprimer l&apos;élément
-        </Button>
-        {selectedId && (
-          <Button
-            variant="subtle"
-            color="gray"
-            size="sm"
-            onClick={() => setSelectedId(null)}
-          >
-            Désélectionner
-          </Button>
-        )}
-      </Group>
-
       {/* 3-column editor layout */}
       <Box
         style={{
           display: "flex",
-          height: "calc(100vh - 220px)",
+          height: "calc(100vh - 180px)",
           minHeight: 500,
           border: "1px solid var(--mantine-color-gray-3)",
           borderRadius: 8,
@@ -198,7 +218,7 @@ export default function TemplateEditorPage() {
             }}
           >
             <EditorCanvas
-              page={page}
+              page={currentPage}
               pxPerMm={PX_PER_MM}
               selectedId={selectedId}
               onSelect={setSelectedId}
@@ -210,10 +230,11 @@ export default function TemplateEditorPage() {
         {/* Right: Inspector */}
         <Inspector
           element={selectedElement}
-          onUpdate={(patch) => selectedId && updateElement(selectedId, patch)}
-          pageWidthMm={page.widthMm}
-          pageHeightMm={page.heightMm}
-          allElements={page.elements}
+          page={currentPage}
+          onChange={(patch) => selectedId && updateElement(selectedId, patch)}
+          onDelete={deleteSelected}
+          onDuplicate={duplicateSelected}
+          onMoveLayer={moveLayer}
         />
       </Box>
     </AppShell>

@@ -7,7 +7,7 @@ import {
   Tabs,
   NumberInput,
   Select,
-  Switch,
+  Checkbox,
   ColorInput,
   SegmentedControl,
   Textarea,
@@ -25,15 +25,24 @@ import {
   IconAlignLeft,
   IconAlignCenter,
   IconAlignRight,
-  IconAlignBoxLeftTop,
-  IconAlignBoxCenterMiddle,
-  IconAlignBoxRightBottom,
   IconLayoutAlignTop,
   IconLayoutAlignMiddle,
   IconLayoutAlignBottom,
+  IconLetterT,
+  IconPhoto,
+  IconUser,
+  IconRectangle,
+  IconMinus,
+  IconCopy,
+  IconTrash,
+  IconArrowUp,
+  IconArrowDown,
+  IconArrowBarToUp,
+  IconArrowBarToDown,
 } from "@tabler/icons-react";
 import type {
   ElementDoc,
+  PageDoc,
   TextElement,
   ImageElement,
   PhotoPlaceholder,
@@ -45,10 +54,11 @@ import { templatesApi } from "@/lib/api/templates";
 
 interface InspectorProps {
   element: ElementDoc | null;
-  onUpdate: (patch: Partial<ElementDoc>) => void;
-  pageWidthMm: number;
-  pageHeightMm: number;
-  allElements: ElementDoc[];
+  page: PageDoc;
+  onChange: (patch: Partial<ElementDoc>) => void;
+  onDelete: () => void;
+  onDuplicate: () => void;
+  onMoveLayer: (direction: "up" | "down" | "top" | "bottom") => void;
 }
 
 /* ── Asset Picker Modal ── */
@@ -94,7 +104,10 @@ function AssetPickerModal({
                 alt={asset.filename}
                 style={{ width: 40, height: 40, objectFit: "cover", borderRadius: 4 }}
               />
-              <Text size="sm" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <Text
+                size="sm"
+                style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+              >
                 {asset.filename}
               </Text>
             </Group>
@@ -105,9 +118,15 @@ function AssetPickerModal({
   );
 }
 
-/* ── Props Tab ── */
+/* ── Props Tab sub-components ── */
 
-function TextProps({ el, onUpdate }: { el: TextElement; onUpdate: (p: Partial<TextElement>) => void }) {
+function TextProps({
+  el,
+  onUpdate,
+}: {
+  el: TextElement;
+  onUpdate: (p: Partial<TextElement>) => void;
+}) {
   return (
     <Stack gap="sm">
       <Textarea
@@ -118,14 +137,6 @@ function TextProps({ el, onUpdate }: { el: TextElement; onUpdate: (p: Partial<Te
         minRows={2}
         maxRows={5}
       />
-      <NumberInput
-        label="Taille police (pt)"
-        value={el.fontSize}
-        onChange={(v) => typeof v === "number" && onUpdate({ fontSize: v })}
-        min={1}
-        max={200}
-        step={0.5}
-      />
       <Select
         label="Police"
         value={el.fontFamily}
@@ -135,23 +146,40 @@ function TextProps({ el, onUpdate }: { el: TextElement; onUpdate: (p: Partial<Te
           { value: "Inter", label: "Inter" },
           { value: "Arial", label: "Arial" },
           { value: "Helvetica", label: "Helvetica" },
-          { value: "Times", label: "Times" },
-          { value: "Courier", label: "Courier" },
+          { value: "Georgia", label: "Georgia" },
+          { value: "Times New Roman", label: "Times New Roman" },
+          { value: "Courier New", label: "Courier New" },
+          { value: "JetBrains Mono", label: "JetBrains Mono" },
         ]}
       />
-      <Select
-        label="Graisse"
-        value={String(el.fontWeight)}
-        onChange={(v) => v && onUpdate({ fontWeight: Number(v) as TextElement["fontWeight"] })}
-        data={[
-          { value: "400", label: "Normal (400)" },
-          { value: "500", label: "Medium (500)" },
-          { value: "600", label: "SemiBold (600)" },
-          { value: "700", label: "Bold (700)" },
-          { value: "800", label: "ExtraBold (800)" },
-        ]}
+      <NumberInput
+        label="Taille (pt)"
+        value={el.fontSize}
+        onChange={(v) => typeof v === "number" && onUpdate({ fontSize: v })}
+        min={4}
+        max={72}
+        step={0.5}
+        decimalScale={1}
       />
-      <Switch
+      <Box>
+        <Text size="xs" fw={500} mb={4}>
+          Graisse
+        </Text>
+        <SegmentedControl
+          fullWidth
+          size="xs"
+          value={String(el.fontWeight)}
+          onChange={(v) => onUpdate({ fontWeight: Number(v) as TextElement["fontWeight"] })}
+          data={[
+            { label: "400", value: "400" },
+            { label: "500", value: "500" },
+            { label: "600", value: "600" },
+            { label: "700", value: "700" },
+            { label: "800", value: "800" },
+          ]}
+        />
+      </Box>
+      <Checkbox
         label="Italique"
         checked={el.italic ?? false}
         onChange={(e) => onUpdate({ italic: e.currentTarget.checked })}
@@ -172,9 +200,9 @@ function TextProps({ el, onUpdate }: { el: TextElement; onUpdate: (p: Partial<Te
           value={el.align}
           onChange={(v) => onUpdate({ align: v as TextElement["align"] })}
           data={[
-            { label: "G", value: "left" },
-            { label: "C", value: "center" },
-            { label: "D", value: "right" },
+            { label: <IconAlignLeft size={14} />, value: "left" },
+            { label: <IconAlignCenter size={14} />, value: "center" },
+            { label: <IconAlignRight size={14} />, value: "right" },
           ]}
         />
       </Box>
@@ -184,33 +212,45 @@ function TextProps({ el, onUpdate }: { el: TextElement; onUpdate: (p: Partial<Te
         onChange={(v) => typeof v === "number" && onUpdate({ letterSpacing: v })}
         step={0.01}
         decimalScale={2}
-        min={-1}
-        max={5}
+        min={-0.1}
+        max={0.5}
       />
       <NumberInput
         label="Interligne"
         value={el.lineHeight ?? 1.2}
         onChange={(v) => typeof v === "number" && onUpdate({ lineHeight: v })}
-        step={0.1}
+        step={0.05}
         decimalScale={2}
-        min={0.5}
-        max={5}
+        min={0.8}
+        max={2.5}
       />
-      <Select
-        label="Casse"
-        value={el.textTransform ?? "none"}
-        onChange={(v) => v && onUpdate({ textTransform: v as TextElement["textTransform"] })}
-        data={[
-          { value: "none", label: "Normal" },
-          { value: "uppercase", label: "MAJUSCULES" },
-          { value: "lowercase", label: "minuscules" },
-        ]}
-      />
+      <Box>
+        <Text size="xs" fw={500} mb={4}>
+          Casse
+        </Text>
+        <SegmentedControl
+          fullWidth
+          size="xs"
+          value={el.textTransform ?? "none"}
+          onChange={(v) => onUpdate({ textTransform: v as TextElement["textTransform"] })}
+          data={[
+            { label: "Aa", value: "none" },
+            { label: "AA", value: "uppercase" },
+            { label: "aa", value: "lowercase" },
+          ]}
+        />
+      </Box>
     </Stack>
   );
 }
 
-function ImageProps({ el, onUpdate }: { el: ImageElement; onUpdate: (p: Partial<ImageElement>) => void }) {
+function ImageProps({
+  el,
+  onUpdate,
+}: {
+  el: ImageElement;
+  onUpdate: (p: Partial<ImageElement>) => void;
+}) {
   const [pickerOpen, setPickerOpen] = useState(false);
 
   return (
@@ -231,30 +271,46 @@ function ImageProps({ el, onUpdate }: { el: ImageElement; onUpdate: (p: Partial<
           Parcourir…
         </Button>
       </Group>
-      <Select
-        label="Ajustement"
-        value={el.fit}
-        onChange={(v) => v && onUpdate({ fit: v as ImageElement["fit"] })}
-        data={[
-          { value: "cover", label: "Cover" },
-          { value: "contain", label: "Contain" },
-          { value: "fill", label: "Fill" },
-        ]}
-      />
+      {el.assetFilename && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={templatesApi.assetUrl(el.assetFilename)}
+          alt={el.assetFilename}
+          style={{ width: "100%", maxHeight: 80, objectFit: "contain", borderRadius: 4, border: "1px solid var(--mantine-color-gray-3)" }}
+        />
+      )}
+      <Box>
+        <Text size="xs" fw={500} mb={4}>
+          Ajustement
+        </Text>
+        <SegmentedControl
+          fullWidth
+          size="xs"
+          value={el.fit}
+          onChange={(v) => onUpdate({ fit: v as ImageElement["fit"] })}
+          data={[
+            { label: "Cover", value: "cover" },
+            { label: "Contain", value: "contain" },
+            { label: "Fill", value: "fill" },
+          ]}
+        />
+      </Box>
       <Divider label="Bordure" />
       <ColorInput
         label="Couleur bordure"
         value={el.border?.color ?? "#000000"}
-        onChange={(v) => onUpdate({ border: { color: v, widthMm: el.border?.widthMm ?? 0.3 } })}
+        onChange={(v) => onUpdate({ border: { color: v, widthMm: el.border?.widthMm ?? 0 } })}
         format="hex"
       />
       <NumberInput
         label="Épaisseur bordure (mm)"
         value={el.border?.widthMm ?? 0}
         onChange={(v) =>
-          typeof v === "number" && onUpdate({ border: { color: el.border?.color ?? "#000000", widthMm: v } })
+          typeof v === "number" &&
+          onUpdate({ border: { color: el.border?.color ?? "#000000", widthMm: v } })
         }
         min={0}
+        max={5}
         step={0.1}
         decimalScale={2}
       />
@@ -262,32 +318,58 @@ function ImageProps({ el, onUpdate }: { el: ImageElement; onUpdate: (p: Partial<
   );
 }
 
-function PhotoProps({ el, onUpdate }: { el: PhotoPlaceholder; onUpdate: (p: Partial<PhotoPlaceholder>) => void }) {
+function PhotoProps({
+  el,
+  onUpdate,
+}: {
+  el: PhotoPlaceholder;
+  onUpdate: (p: Partial<PhotoPlaceholder>) => void;
+}) {
   return (
     <Stack gap="sm">
-      <Select
-        label="Ajustement"
-        value={el.fit}
-        onChange={(v) => v && onUpdate({ fit: v as PhotoPlaceholder["fit"] })}
-        data={[
-          { value: "cover", label: "Cover" },
-          { value: "contain", label: "Contain" },
-        ]}
-      />
+      <Box
+        style={{
+          padding: "8px 12px",
+          background: "var(--mantine-color-blue-0)",
+          borderRadius: 6,
+          border: "1px solid var(--mantine-color-blue-2)",
+        }}
+      >
+        <Text size="xs" c="blue">
+          Cet emplacement affichera la photo de l&apos;agent lors du rendu.
+        </Text>
+      </Box>
+      <Box>
+        <Text size="xs" fw={500} mb={4}>
+          Ajustement
+        </Text>
+        <SegmentedControl
+          fullWidth
+          size="xs"
+          value={el.fit}
+          onChange={(v) => onUpdate({ fit: v as PhotoPlaceholder["fit"] })}
+          data={[
+            { label: "Cover", value: "cover" },
+            { label: "Contain", value: "contain" },
+          ]}
+        />
+      </Box>
       <Divider label="Bordure" />
       <ColorInput
         label="Couleur bordure"
         value={el.border?.color ?? "#000000"}
-        onChange={(v) => onUpdate({ border: { color: v, widthMm: el.border?.widthMm ?? 0.3 } })}
+        onChange={(v) => onUpdate({ border: { color: v, widthMm: el.border?.widthMm ?? 0 } })}
         format="hex"
       />
       <NumberInput
         label="Épaisseur bordure (mm)"
         value={el.border?.widthMm ?? 0}
         onChange={(v) =>
-          typeof v === "number" && onUpdate({ border: { color: el.border?.color ?? "#000000", widthMm: v } })
+          typeof v === "number" &&
+          onUpdate({ border: { color: el.border?.color ?? "#000000", widthMm: v } })
         }
         min={0}
+        max={5}
         step={0.1}
         decimalScale={2}
       />
@@ -295,7 +377,13 @@ function PhotoProps({ el, onUpdate }: { el: PhotoPlaceholder; onUpdate: (p: Part
   );
 }
 
-function RectProps({ el, onUpdate }: { el: RectElement; onUpdate: (p: Partial<RectElement>) => void }) {
+function RectProps({
+  el,
+  onUpdate,
+}: {
+  el: RectElement;
+  onUpdate: (p: Partial<RectElement>) => void;
+}) {
   return (
     <Stack gap="sm">
       <ColorInput
@@ -315,6 +403,7 @@ function RectProps({ el, onUpdate }: { el: RectElement; onUpdate: (p: Partial<Re
         value={el.strokeWidthMm ?? 0}
         onChange={(v) => typeof v === "number" && onUpdate({ strokeWidthMm: v })}
         min={0}
+        max={5}
         step={0.1}
         decimalScale={2}
       />
@@ -323,6 +412,7 @@ function RectProps({ el, onUpdate }: { el: RectElement; onUpdate: (p: Partial<Re
         value={el.cornerRadiusMm ?? 0}
         onChange={(v) => typeof v === "number" && onUpdate({ cornerRadiusMm: v })}
         min={0}
+        max={20}
         step={0.5}
         decimalScale={2}
       />
@@ -330,7 +420,13 @@ function RectProps({ el, onUpdate }: { el: RectElement; onUpdate: (p: Partial<Re
   );
 }
 
-function LineProps({ el, onUpdate }: { el: LineElement; onUpdate: (p: Partial<LineElement>) => void }) {
+function LineProps({
+  el,
+  onUpdate,
+}: {
+  el: LineElement;
+  onUpdate: (p: Partial<LineElement>) => void;
+}) {
   return (
     <Stack gap="sm">
       <ColorInput
@@ -344,6 +440,7 @@ function LineProps({ el, onUpdate }: { el: LineElement; onUpdate: (p: Partial<Li
         value={el.strokeWidthMm}
         onChange={(v) => typeof v === "number" && onUpdate({ strokeWidthMm: v })}
         min={0.1}
+        max={10}
         step={0.1}
         decimalScale={2}
       />
@@ -355,14 +452,12 @@ function LineProps({ el, onUpdate }: { el: LineElement; onUpdate: (p: Partial<Li
 
 function PositionTab({
   el,
+  page,
   onUpdate,
-  pageWidthMm,
-  pageHeightMm,
 }: {
   el: ElementDoc;
+  page: PageDoc;
   onUpdate: (p: Partial<ElementDoc>) => void;
-  pageWidthMm: number;
-  pageHeightMm: number;
 }) {
   return (
     <Stack gap="sm">
@@ -371,6 +466,7 @@ function PositionTab({
           label="X (mm)"
           value={el.x}
           onChange={(v) => typeof v === "number" && onUpdate({ x: v })}
+          min={0}
           step={0.5}
           decimalScale={2}
         />
@@ -378,6 +474,7 @@ function PositionTab({
           label="Y (mm)"
           value={el.y}
           onChange={(v) => typeof v === "number" && onUpdate({ y: v })}
+          min={0}
           step={0.5}
           decimalScale={2}
         />
@@ -387,7 +484,7 @@ function PositionTab({
           label="L (mm)"
           value={el.w}
           onChange={(v) => typeof v === "number" && onUpdate({ w: v })}
-          min={0.1}
+          min={1}
           step={0.5}
           decimalScale={2}
         />
@@ -395,7 +492,7 @@ function PositionTab({
           label="H (mm)"
           value={el.h}
           onChange={(v) => typeof v === "number" && onUpdate({ h: v })}
-          min={0}
+          min={1}
           step={0.5}
           decimalScale={2}
         />
@@ -404,8 +501,8 @@ function PositionTab({
         label="Rotation (°)"
         value={el.rotation}
         onChange={(v) => typeof v === "number" && onUpdate({ rotation: v })}
-        min={0}
-        max={359}
+        min={-180}
+        max={180}
         step={1}
       />
       <Divider label="Alignement sur la page" />
@@ -421,7 +518,7 @@ function PositionTab({
         <Tooltip label="Centrer">
           <ActionIcon
             variant="default"
-            onClick={() => onUpdate({ x: (pageWidthMm - el.w) / 2 })}
+            onClick={() => onUpdate({ x: (page.widthMm - el.w) / 2 })}
           >
             <IconAlignCenter size={14} />
           </ActionIcon>
@@ -429,7 +526,7 @@ function PositionTab({
         <Tooltip label="Droite">
           <ActionIcon
             variant="default"
-            onClick={() => onUpdate({ x: pageWidthMm - el.w })}
+            onClick={() => onUpdate({ x: page.widthMm - el.w })}
           >
             <IconAlignRight size={14} />
           </ActionIcon>
@@ -447,7 +544,7 @@ function PositionTab({
         <Tooltip label="Milieu">
           <ActionIcon
             variant="default"
-            onClick={() => onUpdate({ y: (pageHeightMm - el.h) / 2 })}
+            onClick={() => onUpdate({ y: (page.heightMm - el.h) / 2 })}
           >
             <IconLayoutAlignMiddle size={14} />
           </ActionIcon>
@@ -455,7 +552,7 @@ function PositionTab({
         <Tooltip label="Bas">
           <ActionIcon
             variant="default"
-            onClick={() => onUpdate({ y: pageHeightMm - el.h })}
+            onClick={() => onUpdate({ y: page.heightMm - el.h })}
           >
             <IconLayoutAlignBottom size={14} />
           </ActionIcon>
@@ -470,83 +567,112 @@ function PositionTab({
 function LayerTab({
   el,
   onUpdate,
-  allElements,
+  onMoveLayer,
 }: {
   el: ElementDoc;
   onUpdate: (p: Partial<ElementDoc>) => void;
-  allElements: ElementDoc[];
+  onMoveLayer: (direction: "up" | "down" | "top" | "bottom") => void;
 }) {
-  const currentZ = el.zIndex ?? 0;
-  const allZ = allElements.map((e) => e.zIndex ?? 0);
-  const maxZ = Math.max(...allZ, currentZ);
-  const minZ = Math.min(...allZ, currentZ);
-
   return (
     <Stack gap="sm">
-      <Switch
-        label="Visible"
-        checked={el.visible !== false}
-        onChange={(e) => onUpdate({ visible: e.currentTarget.checked })}
-      />
-      <Switch
+      <Text size="xs" fw={500} c="dimmed" tt="uppercase">
+        Ordre des calques
+      </Text>
+      <Group gap="xs" wrap="wrap">
+        <Tooltip label="Vers le haut">
+          <ActionIcon variant="default" onClick={() => onMoveLayer("up")}>
+            <IconArrowUp size={14} />
+          </ActionIcon>
+        </Tooltip>
+        <Tooltip label="Vers le bas">
+          <ActionIcon variant="default" onClick={() => onMoveLayer("down")}>
+            <IconArrowDown size={14} />
+          </ActionIcon>
+        </Tooltip>
+        <Tooltip label="Devant tout">
+          <ActionIcon variant="default" onClick={() => onMoveLayer("top")}>
+            <IconArrowBarToUp size={14} />
+          </ActionIcon>
+        </Tooltip>
+        <Tooltip label="Derrière tout">
+          <ActionIcon variant="default" onClick={() => onMoveLayer("bottom")}>
+            <IconArrowBarToDown size={14} />
+          </ActionIcon>
+        </Tooltip>
+      </Group>
+      <Group gap="xs">
+        <Button size="xs" variant="default" onClick={() => onMoveLayer("up")}>
+          Vers le haut
+        </Button>
+        <Button size="xs" variant="default" onClick={() => onMoveLayer("down")}>
+          Vers le bas
+        </Button>
+      </Group>
+      <Group gap="xs">
+        <Button size="xs" variant="default" onClick={() => onMoveLayer("top")}>
+          Devant tout
+        </Button>
+        <Button size="xs" variant="default" onClick={() => onMoveLayer("bottom")}>
+          Derrière tout
+        </Button>
+      </Group>
+      <Divider />
+      <Checkbox
         label="Verrouillé"
         checked={el.locked === true}
         onChange={(e) => onUpdate({ locked: e.currentTarget.checked })}
       />
-      <NumberInput
-        label="Ordre (zIndex)"
-        value={currentZ}
-        onChange={(v) => typeof v === "number" && onUpdate({ zIndex: v })}
-        step={1}
+      <Checkbox
+        label="Visible"
+        checked={el.visible !== false}
+        onChange={(e) => onUpdate({ visible: e.currentTarget.checked })}
       />
-      <Group gap="xs">
-        <Button
-          variant="default"
-          size="xs"
-          onClick={() => onUpdate({ zIndex: currentZ + 1 })}
-        >
-          Avancer
-        </Button>
-        <Button
-          variant="default"
-          size="xs"
-          onClick={() => onUpdate({ zIndex: Math.max(0, currentZ - 1) })}
-        >
-          Reculer
-        </Button>
-        <Button
-          variant="default"
-          size="xs"
-          onClick={() => onUpdate({ zIndex: maxZ + 1 })}
-        >
-          Premier plan
-        </Button>
-        <Button
-          variant="default"
-          size="xs"
-          onClick={() => onUpdate({ zIndex: Math.max(0, minZ - 1) })}
-        >
-          Arrière plan
-        </Button>
-      </Group>
     </Stack>
   );
+}
+
+/* ── Type label + icon helpers ── */
+
+const TYPE_LABEL: Record<ElementDoc["type"], string> = {
+  text: "Texte",
+  image: "Image",
+  photo: "Photo agent",
+  rect: "Rectangle",
+  line: "Ligne",
+};
+
+function TypeIcon({ type }: { type: ElementDoc["type"] }) {
+  const size = 14;
+  switch (type) {
+    case "text":
+      return <IconLetterT size={size} />;
+    case "image":
+      return <IconPhoto size={size} />;
+    case "photo":
+      return <IconUser size={size} />;
+    case "rect":
+      return <IconRectangle size={size} />;
+    case "line":
+      return <IconMinus size={size} />;
+  }
 }
 
 /* ── Main Inspector ── */
 
 export function Inspector({
   element,
-  onUpdate,
-  pageWidthMm,
-  pageHeightMm,
-  allElements,
+  page,
+  onChange,
+  onDelete,
+  onDuplicate,
+  onMoveLayer,
 }: InspectorProps) {
+  /* Empty state */
   if (!element) {
     return (
       <Box
         style={{
-          width: 260,
+          width: 240,
           flexShrink: 0,
           borderLeft: "1px solid var(--mantine-color-gray-3)",
           background: "var(--mantine-color-gray-0)",
@@ -557,24 +683,16 @@ export function Inspector({
         }}
       >
         <Text size="sm" c="dimmed" ta="center">
-          Sélectionnez un élément pour voir ses propriétés.
+          Sélectionnez un élément sur le canvas pour modifier ses propriétés.
         </Text>
       </Box>
     );
   }
 
-  const typeLabel: Record<ElementDoc["type"], string> = {
-    text: "Texte",
-    image: "Image",
-    photo: "Photo",
-    rect: "Rectangle",
-    line: "Ligne",
-  };
-
   return (
     <Box
       style={{
-        width: 260,
+        width: 240,
         flexShrink: 0,
         borderLeft: "1px solid var(--mantine-color-gray-3)",
         background: "var(--mantine-color-gray-0)",
@@ -583,19 +701,42 @@ export function Inspector({
         height: "100%",
       }}
     >
-      <Box px="sm" py="xs" style={{ borderBottom: "1px solid var(--mantine-color-gray-3)" }}>
-        <Text size="xs" fw={600} tt="uppercase" c="dimmed">
-          {typeLabel[element.type]}
-        </Text>
-        <Text size="xs" c="dimmed" style={{ fontFamily: "monospace" }}>
-          {element.id}
-        </Text>
+      {/* Header */}
+      <Box
+        px="sm"
+        py="xs"
+        style={{ borderBottom: "1px solid var(--mantine-color-gray-3)" }}
+      >
+        <Group justify="space-between" align="center">
+          <Group gap={6} align="center">
+            <TypeIcon type={element.type} />
+            <Text size="xs" fw={600}>
+              {TYPE_LABEL[element.type]}
+            </Text>
+          </Group>
+          <Group gap={4}>
+            <Tooltip label="Dupliquer">
+              <ActionIcon size="sm" variant="subtle" onClick={onDuplicate}>
+                <IconCopy size={13} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Supprimer">
+              <ActionIcon size="sm" variant="subtle" color="red" onClick={onDelete}>
+                <IconTrash size={13} />
+              </ActionIcon>
+            </Tooltip>
+          </Group>
+        </Group>
       </Box>
 
-      <Tabs defaultValue="props" style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-        <Tabs.List px="sm">
+      {/* Tabs */}
+      <Tabs
+        defaultValue="props"
+        style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}
+      >
+        <Tabs.List px="xs">
           <Tabs.Tab value="props" fz="xs">
-            Props
+            Propriétés
           </Tabs.Tab>
           <Tabs.Tab value="position" fz="xs">
             Position
@@ -611,50 +752,41 @@ export function Inspector({
               {element.type === "text" && (
                 <TextProps
                   el={element}
-                  onUpdate={(p) => onUpdate(p as Partial<ElementDoc>)}
+                  onUpdate={(p) => onChange(p as Partial<ElementDoc>)}
                 />
               )}
               {element.type === "image" && (
                 <ImageProps
                   el={element}
-                  onUpdate={(p) => onUpdate(p as Partial<ElementDoc>)}
+                  onUpdate={(p) => onChange(p as Partial<ElementDoc>)}
                 />
               )}
               {element.type === "photo" && (
                 <PhotoProps
                   el={element}
-                  onUpdate={(p) => onUpdate(p as Partial<ElementDoc>)}
+                  onUpdate={(p) => onChange(p as Partial<ElementDoc>)}
                 />
               )}
               {element.type === "rect" && (
                 <RectProps
                   el={element}
-                  onUpdate={(p) => onUpdate(p as Partial<ElementDoc>)}
+                  onUpdate={(p) => onChange(p as Partial<ElementDoc>)}
                 />
               )}
               {element.type === "line" && (
                 <LineProps
                   el={element}
-                  onUpdate={(p) => onUpdate(p as Partial<ElementDoc>)}
+                  onUpdate={(p) => onChange(p as Partial<ElementDoc>)}
                 />
               )}
             </Tabs.Panel>
 
             <Tabs.Panel value="position">
-              <PositionTab
-                el={element}
-                onUpdate={onUpdate}
-                pageWidthMm={pageWidthMm}
-                pageHeightMm={pageHeightMm}
-              />
+              <PositionTab el={element} page={page} onUpdate={onChange} />
             </Tabs.Panel>
 
             <Tabs.Panel value="layer">
-              <LayerTab
-                el={element}
-                onUpdate={onUpdate}
-                allElements={allElements}
-              />
+              <LayerTab el={element} onUpdate={onChange} onMoveLayer={onMoveLayer} />
             </Tabs.Panel>
           </Box>
         </ScrollArea>
