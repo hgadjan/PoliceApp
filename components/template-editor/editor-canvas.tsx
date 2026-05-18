@@ -85,11 +85,15 @@ export function EditorCanvas({
     if (selectedId) {
       const node = stage.findOne<Konva.Node>(`#${selectedId}`);
       if (node) {
-        tr.nodes([node]);
-        // Configure anchors based on element type
         const el = page.elements.find((e) => e.id === selectedId);
-        if (el) {
-          tr.enabledAnchors(anchorsForType(el.type));
+        // Don't attach transformer to locked elements
+        if (el?.locked) {
+          tr.nodes([]);
+        } else {
+          tr.nodes([node]);
+          if (el) {
+            tr.enabledAnchors(anchorsForType(el.type));
+          }
         }
         tr.getLayer()?.batchDraw();
       } else {

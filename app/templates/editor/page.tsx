@@ -5,8 +5,10 @@ import { useState, useEffect, useCallback } from "react";
 import { Box, Paper, Button, Group } from "@mantine/core";
 import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader } from "@/components/layout/page-header";
-import type { TemplateDoc, ElementDoc } from "@/types/template-editor";
+import type { TemplateDoc, ElementDoc, TextElement } from "@/types/template-editor";
 import { newTemplate, newElementId } from "@/lib/template-editor/defaults";
+import { Toolbox } from "@/components/template-editor/toolbox";
+import { Inspector } from "@/components/template-editor/inspector";
 
 const EditorCanvas = dynamic(
   () => import("@/components/template-editor/editor-canvas").then((m) => m.EditorCanvas),
@@ -15,149 +17,20 @@ const EditorCanvas = dynamic(
 
 const PX_PER_MM = 6; // 54mm × 6 → 324px wide; 85.6mm × 6 → 514px tall
 
-function seedDoc(): TemplateDoc {
-  const doc = newTemplate();
-  const page = doc.pages[0];
-
-  // Background color
-  page.backgroundColor = "#f8fafc";
-
-  // Blue header rect
-  page.elements.push({
-    id: newElementId(),
-    type: "rect",
-    x: 0,
-    y: 0,
-    w: 54,
-    h: 18,
-    rotation: 0,
-    fill: "#1e3a5f",
-    zIndex: 1,
-  });
-
-  // Title text
-  page.elements.push({
-    id: newElementId(),
-    type: "text",
-    x: 2,
-    y: 2,
-    w: 50,
-    h: 14,
-    rotation: 0,
-    content: "RÉPUBLIQUE DU NIGER",
-    fontFamily: "Arial",
-    fontSize: 8,
-    fontWeight: 700,
-    color: "#ffffff",
-    align: "center",
-    zIndex: 2,
-  });
-
-  // Photo placeholder
-  page.elements.push({
-    id: newElementId(),
-    type: "photo",
-    x: 3,
-    y: 22,
-    w: 20,
-    h: 26,
-    rotation: 0,
-    fit: "cover",
-    border: { color: "#1e3a5f", widthMm: 0.5 },
-    zIndex: 3,
-  });
-
-  // Name field text
-  page.elements.push({
-    id: newElementId(),
-    type: "text",
-    x: 26,
-    y: 22,
-    w: 26,
-    h: 8,
-    rotation: 0,
-    content: "{{nom_complet}}",
-    fontFamily: "Arial",
-    fontSize: 7,
-    fontWeight: 600,
-    color: "#1e293b",
-    align: "left",
-    zIndex: 4,
-  });
-
-  // Grade text
-  page.elements.push({
-    id: newElementId(),
-    type: "text",
-    x: 26,
-    y: 32,
-    w: 26,
-    h: 6,
-    rotation: 0,
-    content: "{{grade}}",
-    fontFamily: "Arial",
-    fontSize: 6,
-    fontWeight: 400,
-    italic: true,
-    color: "#475569",
-    align: "left",
-    zIndex: 5,
-  });
-
-  // Separator line
-  page.elements.push({
-    id: newElementId(),
-    type: "line",
-    x: 3,
-    y: 52,
-    w: 48,
-    h: 0,
-    rotation: 0,
-    stroke: "#1e3a5f",
-    strokeWidthMm: 0.3,
-    zIndex: 6,
-  });
-
-  // Bonjour sample text
-  page.elements.push({
-    id: newElementId(),
-    type: "text",
-    x: 3,
-    y: 56,
-    w: 48,
-    h: 8,
-    rotation: 0,
-    content: "Bonjour · Police Nationale du Niger",
-    fontFamily: "Arial",
-    fontSize: 5,
-    fontWeight: 400,
-    color: "#64748b",
-    align: "center",
-    textTransform: "uppercase",
-    zIndex: 7,
-  });
-
-  // Footer rect
-  page.elements.push({
-    id: newElementId(),
-    type: "rect",
-    x: 0,
-    y: 78,
-    w: 54,
-    h: 7.6,
-    rotation: 0,
-    fill: "#1e3a5f",
-    zIndex: 8,
-  });
-
-  return doc;
-}
-
 export default function TemplateEditorPage() {
-  const [doc, setDoc] = useState<TemplateDoc>(seedDoc);
+  const [doc, setDoc] = useState<TemplateDoc>(() => {
+    const d = newTemplate();
+    d.pages[0].backgroundColor = "#f8fafc";
+    return d;
+  });
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const page = doc.pages[0];
+
+  /* Derive selected element */
+  const selectedElement = selectedId
+    ? page.elements.find((e) => e.id === selectedId) ?? null
+    : null;
 
   /* Update a single element immutably */
   const updateElement = useCallback(
@@ -178,6 +51,18 @@ export default function TemplateEditorPage() {
     []
   );
 
+  /* Add an element to the current page */
+  const addElement = useCallback((el: ElementDoc) => {
+    setDoc((prev) => {
+      const pages = prev.pages.map((p, pi) => {
+        if (pi !== 0) return p;
+        return { ...p, elements: [...p.elements, el] };
+      });
+      return { ...prev, pages };
+    });
+    setSelectedId(el.id);
+  }, []);
+
   /* Delete selected element */
   const deleteSelected = useCallback(() => {
     if (!selectedId) return;
@@ -194,6 +79,33 @@ export default function TemplateEditorPage() {
     setSelectedId(null);
   }, [selectedId]);
 
+  /* Insert a variable into selected text element, or create a new one */
+  const insertVariable = useCallback(
+    (varKey: string) => {
+      if (selectedId) {
+        const el = page.elements.find((e) => e.id === selectedId);
+        if (el && el.type === "text") {
+          updateElement(selectedId, { content: el.content + `{{${varKey}}}` });
+          return;
+        }
+      }
+      // No text selected → add new text element with the variable
+      const newEl: TextElement = {
+        id: newElementId(),
+        type: "text",
+        x: 10, y: 10, w: 30, h: 8, rotation: 0,
+        content: `{{${varKey}}}`,
+        fontFamily: "system-ui",
+        fontSize: 10,
+        fontWeight: 600,
+        color: "#0f172a",
+        align: "left",
+      };
+      addElement(newEl);
+    },
+    [selectedId, page.elements, updateElement, addElement]
+  );
+
   /* Keyboard: Delete / Backspace removes selected element (skip if input focused) */
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -207,6 +119,8 @@ export default function TemplateEditorPage() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [deleteSelected]);
+
+  const hasTextSelected = selectedElement?.type === "text";
 
   return (
     <AppShell
@@ -243,32 +157,64 @@ export default function TemplateEditorPage() {
         )}
       </Group>
 
+      {/* 3-column editor layout */}
       <Box
         style={{
           display: "flex",
-          justifyContent: "center",
-          alignItems: "flex-start",
-          padding: "24px 0",
+          height: "calc(100vh - 220px)",
+          minHeight: 500,
+          border: "1px solid var(--mantine-color-gray-3)",
+          borderRadius: 8,
+          overflow: "hidden",
         }}
       >
-        <Paper
-          shadow="xl"
-          radius="sm"
+        {/* Left: Toolbox */}
+        <Toolbox
+          onAddElement={addElement}
+          onInsertVariable={insertVariable}
+          hasTextSelected={hasTextSelected}
+        />
+
+        {/* Center: Canvas */}
+        <Box
           style={{
-            display: "inline-block",
-            overflow: "hidden",
-            boxShadow:
-              "0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.12)",
+            flex: 1,
+            overflow: "auto",
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "flex-start",
+            padding: 24,
+            background: "#e2e8f0",
           }}
         >
-          <EditorCanvas
-            page={page}
-            pxPerMm={PX_PER_MM}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            onUpdateElement={updateElement}
-          />
-        </Paper>
+          <Paper
+            shadow="xl"
+            radius="sm"
+            style={{
+              display: "inline-block",
+              overflow: "hidden",
+              boxShadow:
+                "0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.12)",
+            }}
+          >
+            <EditorCanvas
+              page={page}
+              pxPerMm={PX_PER_MM}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              onUpdateElement={updateElement}
+            />
+          </Paper>
+        </Box>
+
+        {/* Right: Inspector */}
+        <Inspector
+          element={selectedElement}
+          onUpdate={(patch) => selectedId && updateElement(selectedId, patch)}
+          pageWidthMm={page.widthMm}
+          pageHeightMm={page.heightMm}
+          allElements={page.elements}
+        />
       </Box>
     </AppShell>
   );
