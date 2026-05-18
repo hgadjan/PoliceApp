@@ -4,6 +4,7 @@ export interface Template {
   nom: string;
   description: string | null;
   html: string;
+  json: string | null;
   par_defaut: boolean;
   created_at: string;
   updated_at: string;
@@ -13,6 +14,7 @@ export interface TemplateInput {
   nom: string;
   description?: string | null;
   html: string;
+  json?: string | null;
   par_defaut?: boolean;
 }
 
@@ -20,6 +22,7 @@ export interface TemplatePatch {
   nom?: string;
   description?: string | null;
   html?: string;
+  json?: string | null;
   par_defaut?: boolean;
 }
 

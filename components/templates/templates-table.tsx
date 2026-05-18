@@ -1,6 +1,7 @@
 "use client";
 import { Table, Switch, ActionIcon, Group, Text, Menu, Button } from "@mantine/core";
-import { IconPencil, IconTrash, IconDownload, IconChevronDown } from "@tabler/icons-react";
+import { IconPencil, IconTrash, IconDownload, IconChevronDown, IconPalette } from "@tabler/icons-react";
+import { useRouter } from "next/navigation";
 import type { Template } from "@/types/template";
 import { templatesApi } from "@/lib/api/templates";
 import { formatDate } from "@/lib/format";
@@ -14,6 +15,8 @@ interface Props {
 }
 
 export function TemplatesTable({ templates, onToggleDefault, onEdit, onDelete, isUpdating }: Props) {
+  const router = useRouter();
+
   if (templates.length === 0) {
     return <Text c="dimmed" ta="center" py="xl">Aucun template. Cliquez sur « Importer un template » pour commencer.</Text>;
   }
@@ -25,7 +28,7 @@ export function TemplatesTable({ templates, onToggleDefault, onEdit, onDelete, i
           <Table.Th>Description</Table.Th>
           <Table.Th>Par défaut</Table.Th>
           <Table.Th>Importé le</Table.Th>
-          <Table.Th style={{ width: 180, textAlign: "right" }}>Actions</Table.Th>
+          <Table.Th style={{ width: 220, textAlign: "right" }}>Actions</Table.Th>
         </Table.Tr>
       </Table.Thead>
       <Table.Tbody>
@@ -37,6 +40,15 @@ export function TemplatesTable({ templates, onToggleDefault, onEdit, onDelete, i
             <Table.Td><Text size="xs" c="dimmed">{formatDate(t.created_at)}</Text></Table.Td>
             <Table.Td>
               <Group gap={4} justify="flex-end">
+                <ActionIcon
+                  variant="subtle"
+                  color="violet"
+                  onClick={() => router.push(`/templates/editor?id=${t.id}`)}
+                  aria-label="Modifier dans l'éditeur visuel"
+                  title="Modifier dans l'éditeur visuel"
+                >
+                  <IconPalette size={14} />
+                </ActionIcon>
                 <ActionIcon variant="subtle" onClick={() => onEdit(t)} aria-label="Modifier"><IconPencil size={14} /></ActionIcon>
                 <Menu>
                   <Menu.Target>

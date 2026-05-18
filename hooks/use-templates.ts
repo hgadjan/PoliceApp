@@ -15,6 +15,15 @@ export function useDefaultTemplate() {
   });
 }
 
+export function useTemplate(id: number | null) {
+  return useQuery({
+    queryKey: ["template", id],
+    queryFn: () => templatesApi.get(id!),
+    enabled: id !== null,
+    retry: false,
+  });
+}
+
 export function useCreateTemplate() {
   const qc = useQueryClient();
   return useMutation({

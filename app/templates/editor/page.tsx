@@ -1,106 +1,401 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState, useEffect, useCallback } from "react";
-import { Box, Paper } from "@mantine/core";
+import { useState, useEffect, useCallback, useRef, Suspense } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
+import {
+  Box,
+  Paper,
+  Button,
+  Group,
+  Tabs,
+  ActionIcon,
+  Tooltip,
+  TextInput,
+  NumberInput,
+  ColorInput,
+  Stack,
+  Text,
+  Modal,
+  ScrollArea,
+  Alert,
+  Loader,
+} from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
+import { modals } from "@mantine/modals";
+import { notifications } from "@mantine/notifications";
+import {
+  IconDeviceFloppy,
+  IconDownload,
+  IconFileTypePdf,
+  IconPlus,
+  IconX,
+  IconPhoto,
+  IconInfoCircle,
+} from "@tabler/icons-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader } from "@/components/layout/page-header";
-import type { TemplateDoc, ElementDoc, TextElement } from "@/types/template-editor";
+import type { TemplateDoc, ElementDoc, TextElement, PageDoc } from "@/types/template-editor";
 import { newTemplate, newElementId } from "@/lib/template-editor/defaults";
+import { templateDocToHtml } from "@/lib/template-editor/to-html";
 import { Toolbox } from "@/components/template-editor/toolbox";
 import { Inspector } from "@/components/template-editor/inspector";
+import { useTemplate, useCreateTemplate, useUpdateTemplate, useTemplateAssets } from "@/hooks/use-templates";
+import { templatesApi } from "@/lib/api/templates";
+import { generateCardPdf, downloadPdf } from "@/lib/card-pdf-generator";
 
 const EditorCanvas = dynamic(
   () => import("@/components/template-editor/editor-canvas").then((m) => m.EditorCanvas),
   { ssr: false }
 );
 
-const PX_PER_MM = 6; // 54mm × 6 → 324px wide; 85.6mm × 6 → 514px tall
+const PX_PER_MM = 6;
 
-const currentPageIdx = 0;
+// ── Asset Picker Modal (reused for page background) ──
 
-export default function TemplateEditorPage() {
-  const [doc, setDoc] = useState<TemplateDoc>(() => {
-    const d = newTemplate();
-    d.pages[0].backgroundColor = "#f8fafc";
-    return d;
-  });
+function AssetPickerModal({
+  opened,
+  onClose,
+  onSelect,
+}: {
+  opened: boolean;
+  onClose: () => void;
+  onSelect: (filename: string) => void;
+}) {
+  const { data: assets } = useTemplateAssets();
+  return (
+    <Modal opened={opened} onClose={onClose} title="Choisir un asset" size="md">
+      <ScrollArea h={320}>
+        <Stack gap="xs">
+          {!assets?.length && (
+            <Text c="dimmed" size="sm" ta="center" py="md">
+              Aucun asset disponible.
+            </Text>
+          )}
+          {assets?.map((asset) => (
+            <Group
+              key={asset.filename}
+              gap="sm"
+              style={{
+                cursor: "pointer",
+                padding: "6px 8px",
+                borderRadius: 6,
+                border: "1px solid var(--mantine-color-gray-3)",
+              }}
+              onClick={() => {
+                onSelect(asset.filename);
+                onClose();
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={templatesApi.assetUrl(asset.filename)}
+                alt={asset.filename}
+                style={{ width: 40, height: 40, objectFit: "cover", borderRadius: 4 }}
+              />
+              <Text
+                size="sm"
+                style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+              >
+                {asset.filename}
+              </Text>
+            </Group>
+          ))}
+        </Stack>
+      </ScrollArea>
+    </Modal>
+  );
+}
+
+// ── Page Properties (shown in inspector when no element selected) ──
+
+function PageProperties({
+  page,
+  onUpdatePage,
+}: {
+  page: PageDoc;
+  onUpdatePage: (patch: Partial<PageDoc>) => void;
+}) {
+  const [bgPickerOpen, setBgPickerOpen] = useState(false);
+  return (
+    <Box
+      style={{
+        width: 240,
+        flexShrink: 0,
+        borderLeft: "1px solid var(--mantine-color-gray-3)",
+        background: "var(--mantine-color-gray-0)",
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+      }}
+    >
+      <Box px="sm" py="xs" style={{ borderBottom: "1px solid var(--mantine-color-gray-3)" }}>
+        <Text size="xs" fw={600}>Propriétés de la page</Text>
+      </Box>
+      <ScrollArea style={{ flex: 1 }}>
+        <Box p="sm">
+          <Stack gap="sm">
+            <TextInput
+              label="Nom"
+              value={page.name}
+              onChange={(e) => onUpdatePage({ name: e.currentTarget.value })}
+            />
+            <Group gap="xs" grow>
+              <NumberInput
+                label="Largeur (mm)"
+                value={page.widthMm}
+                onChange={(v) => typeof v === "number" && onUpdatePage({ widthMm: v })}
+                min={10}
+                max={500}
+                step={0.5}
+                decimalScale={1}
+              />
+              <NumberInput
+                label="Hauteur (mm)"
+                value={page.heightMm}
+                onChange={(v) => typeof v === "number" && onUpdatePage({ heightMm: v })}
+                min={10}
+                max={500}
+                step={0.5}
+                decimalScale={1}
+              />
+            </Group>
+            <ColorInput
+              label="Couleur de fond"
+              value={page.backgroundColor ?? "#ffffff"}
+              onChange={(v) => onUpdatePage({ backgroundColor: v })}
+              format="hex"
+            />
+            <Box>
+              <Text size="xs" fw={500} mb={4}>Image de fond (asset)</Text>
+              <Group gap="xs">
+                <TextInput
+                  value={page.backgroundAsset ?? ""}
+                  onChange={(e) => onUpdatePage({ backgroundAsset: e.currentTarget.value || undefined })}
+                  placeholder="Aucun"
+                  style={{ flex: 1 }}
+                  size="xs"
+                />
+                <ActionIcon variant="default" size="sm" onClick={() => setBgPickerOpen(true)}>
+                  <IconPhoto size={13} />
+                </ActionIcon>
+                {page.backgroundAsset && (
+                  <ActionIcon variant="subtle" color="red" size="sm" onClick={() => onUpdatePage({ backgroundAsset: undefined })}>
+                    <IconX size={13} />
+                  </ActionIcon>
+                )}
+              </Group>
+            </Box>
+          </Stack>
+        </Box>
+      </ScrollArea>
+      <AssetPickerModal
+        opened={bgPickerOpen}
+        onClose={() => setBgPickerOpen(false)}
+        onSelect={(f) => onUpdatePage({ backgroundAsset: f })}
+      />
+    </Box>
+  );
+}
+
+// ── Save Name Modal ──
+
+function SaveNameModal({
+  opened,
+  onClose,
+  onSave,
+}: {
+  opened: boolean;
+  onClose: () => void;
+  onSave: (nom: string) => void;
+}) {
+  const [nom, setNom] = useState("");
+  return (
+    <Modal opened={opened} onClose={onClose} title="Nommer le template" size="sm">
+      <Stack gap="sm">
+        <TextInput
+          label="Nom du template"
+          placeholder="Mon template"
+          value={nom}
+          onChange={(e) => setNom(e.currentTarget.value)}
+          autoFocus
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && nom.trim()) onSave(nom.trim());
+          }}
+        />
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={onClose}>Annuler</Button>
+          <Button disabled={!nom.trim()} onClick={() => onSave(nom.trim())}>Créer</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
+// ── Inner editor (receives resolved templateId) ──
+
+function EditorInner({ templateId }: { templateId: number | null }) {
+  const router = useRouter();
+  const { data: existingTemplate, isLoading } = useTemplate(templateId);
+  const createTemplate = useCreateTemplate();
+  const updateTemplate = useUpdateTemplate();
+
+  const [doc, setDoc] = useState<TemplateDoc | null>(null);
+  const [currentPageId, setCurrentPageId] = useState<string>("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [noJson, setNoJson] = useState(false);
+  const [saveModalOpen, { open: openSaveModal, close: closeSaveModal }] = useDisclosure();
+  const [isSaving, setIsSaving] = useState(false);
+  const [isPdfGenerating, setIsPdfGenerating] = useState(false);
 
-  const currentPage = doc.pages[currentPageIdx];
+  // ── Initialize doc from existing template or create new ──
+  useEffect(() => {
+    if (templateId === null) {
+      // New template
+      const d = newTemplate();
+      d.pages[0].backgroundColor = "#f8fafc";
+      setDoc(d);
+      setCurrentPageId(d.pages[0].id);
+      setNoJson(false);
+      return;
+    }
+    if (!existingTemplate) return;
 
-  /* Derive selected element */
-  const selectedElement = selectedId
+    if (existingTemplate.json) {
+      try {
+        const parsed: TemplateDoc = JSON.parse(existingTemplate.json);
+        setDoc(parsed);
+        setCurrentPageId(parsed.pages[0]?.id ?? "");
+        setNoJson(false);
+      } catch {
+        const d = newTemplate();
+        d.pages[0].backgroundColor = "#f8fafc";
+        setDoc(d);
+        setCurrentPageId(d.pages[0].id);
+        setNoJson(true);
+      }
+    } else {
+      const d = newTemplate();
+      d.pages[0].backgroundColor = "#f8fafc";
+      setDoc(d);
+      setCurrentPageId(d.pages[0].id);
+      setNoJson(true);
+    }
+  }, [templateId, existingTemplate]);
+
+  // ── Derived state ──
+  const currentPage = doc?.pages.find((p) => p.id === currentPageId) ?? doc?.pages[0] ?? null;
+  const selectedElement = selectedId && currentPage
     ? currentPage.elements.find((e) => e.id === selectedId) ?? null
     : null;
 
-  /* Update a single element immutably */
-  const updateElement = useCallback(
-    (id: string, patch: Partial<ElementDoc>) => {
-      setDoc((prev) => {
-        const pages = prev.pages.map((p, pi) => {
-          if (pi !== currentPageIdx) return p;
-          return {
-            ...p,
-            elements: p.elements.map((el) =>
-              el.id === id ? ({ ...el, ...patch } as ElementDoc) : el
-            ),
-          };
-        });
-        return { ...prev, pages };
-      });
-    },
-    []
-  );
+  // ── Page mutations ──
+  const updatePage = useCallback((pageId: string, patch: Partial<PageDoc>) => {
+    setDoc((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        pages: prev.pages.map((p) => p.id === pageId ? { ...p, ...patch } : p),
+      };
+    });
+  }, []);
 
-  /* Add an element to the current page */
+  const addPage = useCallback(() => {
+    setDoc((prev) => {
+      if (!prev) return prev;
+      const ref = prev.pages.find((p) => p.id === currentPageId) ?? prev.pages[0];
+      const n = prev.pages.length + 1;
+      const newPage: PageDoc = {
+        id: `p_${Date.now().toString(36)}`,
+        name: `Page ${n}`,
+        widthMm: ref?.widthMm ?? 54,
+        heightMm: ref?.heightMm ?? 85.6,
+        elements: [],
+      };
+      const pages = [...prev.pages, newPage];
+      setTimeout(() => {
+        setCurrentPageId(newPage.id);
+        setSelectedId(null);
+      }, 0);
+      return { ...prev, pages };
+    });
+  }, [currentPageId]);
+
+  const deletePage = useCallback((pageId: string) => {
+    setDoc((prev) => {
+      if (!prev || prev.pages.length <= 1) return prev;
+      const pages = prev.pages.filter((p) => p.id !== pageId);
+      if (pageId === currentPageId) {
+        setCurrentPageId(pages[0]?.id ?? "");
+        setSelectedId(null);
+      }
+      return { ...prev, pages };
+    });
+  }, [currentPageId]);
+
+  // ── Element mutations ──
+  const currentPageId_ref = useRef(currentPageId);
+  useEffect(() => { currentPageId_ref.current = currentPageId; }, [currentPageId]);
+
+  const updateElement = useCallback((id: string, patch: Partial<ElementDoc>) => {
+    setDoc((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        pages: prev.pages.map((p) =>
+          p.id !== currentPageId_ref.current ? p : {
+            ...p,
+            elements: p.elements.map((el) => el.id === id ? ({ ...el, ...patch } as ElementDoc) : el),
+          }
+        ),
+      };
+    });
+  }, []);
+
   const addElement = useCallback((el: ElementDoc) => {
     setDoc((prev) => {
-      const pages = prev.pages.map((p, pi) => {
-        if (pi !== currentPageIdx) return p;
-        return { ...p, elements: [...p.elements, el] };
-      });
-      return { ...prev, pages };
+      if (!prev) return prev;
+      return {
+        ...prev,
+        pages: prev.pages.map((p) =>
+          p.id !== currentPageId_ref.current ? p : { ...p, elements: [...p.elements, el] }
+        ),
+      };
     });
     setSelectedId(el.id);
   }, []);
 
-  /* Delete selected element */
   const deleteSelected = useCallback(() => {
     if (!selectedId) return;
     setDoc((prev) => {
-      const pages = prev.pages.map((p, pi) => {
-        if (pi !== currentPageIdx) return p;
-        return {
-          ...p,
-          elements: p.elements.filter((el) => el.id !== selectedId),
-        };
-      });
-      return { ...prev, pages };
+      if (!prev) return prev;
+      return {
+        ...prev,
+        pages: prev.pages.map((p) =>
+          p.id !== currentPageId_ref.current ? p : {
+            ...p,
+            elements: p.elements.filter((el) => el.id !== selectedId),
+          }
+        ),
+      };
     });
     setSelectedId(null);
   }, [selectedId]);
 
-  /* Duplicate selected element */
   const duplicateSelected = useCallback(() => {
     if (!selectedElement) return;
-    const copy = {
-      ...selectedElement,
-      id: newElementId(),
-      x: selectedElement.x + 2,
-      y: selectedElement.y + 2,
-    } as ElementDoc;
+    const copy = { ...selectedElement, id: newElementId(), x: selectedElement.x + 2, y: selectedElement.y + 2 } as ElementDoc;
     addElement(copy);
   }, [selectedElement, addElement]);
 
-  /* Move layer order by array position (index 0 = bottom, last = top) */
-  const moveLayer = useCallback(
-    (direction: "up" | "down" | "top" | "bottom") => {
-      if (!selectedElement) return;
-      setDoc((prev) => ({
+  const moveLayer = useCallback((direction: "up" | "down" | "top" | "bottom") => {
+    if (!selectedElement) return;
+    setDoc((prev) => {
+      if (!prev) return prev;
+      return {
         ...prev,
-        pages: prev.pages.map((p, i) => {
-          if (i !== currentPageIdx) return p;
+        pages: prev.pages.map((p) => {
+          if (p.id !== currentPageId_ref.current) return p;
           const idx = p.elements.findIndex((e) => e.id === selectedElement.id);
           if (idx === -1) return p;
           const arr = [...p.elements];
@@ -111,132 +406,322 @@ export default function TemplateEditorPage() {
           else arr.unshift(item);
           return { ...p, elements: arr };
         }),
-      }));
-    },
-    [selectedElement]
-  );
-
-  /* Insert a variable into selected text element, or create a new one */
-  const insertVariable = useCallback(
-    (varKey: string) => {
-      const placeholder = `{{${varKey}}}`;
-      if (selectedElement?.type === "text") {
-        const sep =
-          selectedElement.content && !selectedElement.content.endsWith(" ") ? " " : "";
-        updateElement(selectedElement.id, {
-          content: selectedElement.content + sep + placeholder,
-        });
-        return;
-      }
-      // No text selected → add new text element with the variable
-      const newEl: TextElement = {
-        id: newElementId(),
-        type: "text",
-        x: 10,
-        y: 10,
-        w: 30,
-        h: 8,
-        rotation: 0,
-        content: placeholder,
-        fontFamily: "system-ui",
-        fontSize: 10,
-        fontWeight: 600,
-        color: "#0f172a",
-        align: "left",
       };
-      addElement(newEl);
-    },
-    [selectedElement, updateElement, addElement]
-  );
+    });
+  }, [selectedElement]);
 
-  /* Keyboard: Delete / Backspace removes selected element (skip if input focused) */
+  const insertVariable = useCallback((varKey: string) => {
+    const placeholder = `{{${varKey}}}`;
+    if (selectedElement?.type === "text") {
+      const sep = selectedElement.content && !selectedElement.content.endsWith(" ") ? " " : "";
+      updateElement(selectedElement.id, { content: selectedElement.content + sep + placeholder });
+      return;
+    }
+    const newEl: TextElement = {
+      id: newElementId(),
+      type: "text",
+      x: 10, y: 10, w: 30, h: 8,
+      rotation: 0,
+      content: placeholder,
+      fontFamily: "system-ui",
+      fontSize: 10,
+      fontWeight: 600,
+      color: "#0f172a",
+      align: "left",
+    };
+    addElement(newEl);
+  }, [selectedElement, updateElement, addElement]);
+
+  // ── Keyboard delete ──
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key !== "Delete" && e.key !== "Backspace") return;
       const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select") return;
-      const isContentEditable = (e.target as HTMLElement)?.isContentEditable;
-      if (isContentEditable) return;
+      if ((e.target as HTMLElement)?.isContentEditable) return;
       deleteSelected();
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [deleteSelected]);
 
+  // ── Save ──
+  const doSave = useCallback(async (nomOverride?: string) => {
+    if (!doc) return;
+    const html = templateDocToHtml(doc);
+    const jsonStr = JSON.stringify(doc);
+
+    try {
+      setIsSaving(true);
+      if (templateId !== null) {
+        await updateTemplate.mutateAsync({ id: templateId, data: { html, json: jsonStr } });
+        notifications.show({ color: "green", message: "Template sauvegardé." });
+      } else {
+        const nom = nomOverride ?? doc.meta?.name ?? "Nouveau template";
+        const created = await createTemplate.mutateAsync({ nom, html, json: jsonStr });
+        router.replace(`/templates/editor?id=${created.id}`);
+        notifications.show({ color: "green", message: "Template créé." });
+        closeSaveModal();
+      }
+    } catch (e) {
+      notifications.show({ color: "red", message: e instanceof Error ? e.message : "Erreur lors de la sauvegarde." });
+    } finally {
+      setIsSaving(false);
+    }
+  }, [doc, templateId, updateTemplate, createTemplate, router, closeSaveModal]);
+
+  const handleSave = useCallback(() => {
+    if (templateId === null) {
+      openSaveModal();
+    } else {
+      doSave();
+    }
+  }, [templateId, openSaveModal, doSave]);
+
+  // ── Export HTML ──
+  const handleExportHtml = useCallback(() => {
+    if (!doc) return;
+    const html = templateDocToHtml(doc);
+    const blob = new Blob([html], { type: "text/html" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${existingTemplate?.nom ?? doc.meta?.name ?? "template"}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, [doc, existingTemplate?.nom]);
+
+  // ── Export PDF preview ──
+  const handleExportPdf = useCallback(async () => {
+    if (!doc || !currentPage) return;
+    try {
+      setIsPdfGenerating(true);
+      const html = templateDocToHtml(doc);
+      const bytes = await generateCardPdf(html, {
+        pageWidthMm: currentPage.widthMm,
+        pageHeightMm: currentPage.heightMm,
+      });
+      downloadPdf(bytes, "apercu-editeur.pdf");
+    } catch (e) {
+      notifications.show({ color: "red", message: e instanceof Error ? e.message : "Erreur génération PDF." });
+    } finally {
+      setIsPdfGenerating(false);
+    }
+  }, [doc, currentPage]);
+
   const hasTextSelected = selectedElement?.type === "text";
 
+  if (isLoading || !doc || !currentPage) {
+    return (
+      <AppShell breadcrumbs={[{ label: "Templates", href: "/templates" }, { label: "Éditeur" }]}>
+        <Box ta="center" py="xl"><Loader /></Box>
+      </AppShell>
+    );
+  }
+
   return (
-    <AppShell
-      breadcrumbs={[
-        { label: "Templates", href: "/templates" },
-        { label: "Éditeur" },
-      ]}
-    >
+    <AppShell breadcrumbs={[{ label: "Templates", href: "/templates" }, { label: "Éditeur" }]}>
       <PageHeader
-        title="Éditeur visuel"
+        title={existingTemplate?.nom ? `Éditeur — ${existingTemplate.nom}` : "Éditeur visuel"}
         description="Cliquer pour sélectionner · Glisser pour déplacer · Poignées pour redimensionner / tourner"
+        actions={
+          <Group gap="sm">
+            <Button
+              leftSection={<IconFileTypePdf size={14} />}
+              variant="light"
+              loading={isPdfGenerating}
+              onClick={handleExportPdf}
+            >
+              Aperçu PDF
+            </Button>
+            <Button
+              leftSection={<IconDownload size={14} />}
+              variant="light"
+              onClick={handleExportHtml}
+            >
+              Exporter HTML
+            </Button>
+            <Button
+              leftSection={<IconDeviceFloppy size={14} />}
+              loading={isSaving}
+              onClick={handleSave}
+            >
+              Sauvegarder
+            </Button>
+          </Group>
+        }
       />
+
+      {noJson && (
+        <Alert icon={<IconInfoCircle size={16} />} color="blue" mb="sm">
+          Ce template n&apos;a pas de version visuelle — un nouveau document vide a été créé.
+          Les modifications dans l&apos;éditeur remplaceront le HTML actuel à la sauvegarde.
+        </Alert>
+      )}
 
       {/* 3-column editor layout */}
       <Box
         style={{
           display: "flex",
-          height: "calc(100vh - 180px)",
+          flexDirection: "column",
+          height: "calc(100vh - 200px)",
           minHeight: 500,
           border: "1px solid var(--mantine-color-gray-3)",
           borderRadius: 8,
           overflow: "hidden",
         }}
       >
-        {/* Left: Toolbox */}
-        <Toolbox
-          onAddElement={addElement}
-          onInsertVariable={insertVariable}
-          hasTextSelected={hasTextSelected}
-        />
-
-        {/* Center: Canvas */}
+        {/* Page tabs */}
         <Box
           style={{
-            flex: 1,
-            overflow: "auto",
+            borderBottom: "1px solid var(--mantine-color-gray-3)",
+            background: "var(--mantine-color-gray-0)",
             display: "flex",
-            justifyContent: "center",
-            alignItems: "flex-start",
-            padding: 24,
-            background: "#e2e8f0",
+            alignItems: "center",
+            paddingLeft: 8,
+            paddingRight: 8,
+            gap: 4,
+            flexShrink: 0,
           }}
         >
-          <Paper
-            shadow="xl"
-            radius="sm"
-            style={{
-              display: "inline-block",
-              overflow: "hidden",
-              boxShadow:
-                "0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.12)",
+          <Tabs
+            value={currentPageId}
+            onChange={(v) => {
+              if (v) {
+                setCurrentPageId(v);
+                setSelectedId(null);
+              }
             }}
+            style={{ flex: 1 }}
           >
-            <EditorCanvas
-              page={currentPage}
-              pxPerMm={PX_PER_MM}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              onUpdateElement={updateElement}
-            />
-          </Paper>
+            <Tabs.List style={{ borderBottom: "none", flexWrap: "nowrap", overflow: "auto" }}>
+              {doc.pages.map((page) => (
+                <Tabs.Tab
+                  key={page.id}
+                  value={page.id}
+                  rightSection={
+                    doc.pages.length > 1 ? (
+                      <ActionIcon
+                        size={14}
+                        variant="subtle"
+                        color="gray"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          modals.openConfirmModal({
+                            title: `Supprimer la page « ${page.name} » ?`,
+                            children: <Text size="sm">Cette action supprimera tous les éléments de la page.</Text>,
+                            labels: { confirm: "Supprimer", cancel: "Annuler" },
+                            confirmProps: { color: "red" },
+                            onConfirm: () => deletePage(page.id),
+                          });
+                        }}
+                      >
+                        <IconX size={10} />
+                      </ActionIcon>
+                    ) : undefined
+                  }
+                  fz="xs"
+                >
+                  {page.name}
+                </Tabs.Tab>
+              ))}
+            </Tabs.List>
+          </Tabs>
+          <Tooltip label="Ajouter une page">
+            <ActionIcon variant="subtle" size="sm" onClick={addPage}>
+              <IconPlus size={14} />
+            </ActionIcon>
+          </Tooltip>
         </Box>
 
-        {/* Right: Inspector */}
-        <Inspector
-          element={selectedElement}
-          page={currentPage}
-          onChange={(patch) => selectedId && updateElement(selectedId, patch)}
-          onDelete={deleteSelected}
-          onDuplicate={duplicateSelected}
-          onMoveLayer={moveLayer}
-        />
+        {/* Editor columns */}
+        <Box style={{ flex: 1, display: "flex", overflow: "hidden" }}>
+          {/* Left: Toolbox */}
+          <Toolbox
+            onAddElement={addElement}
+            onInsertVariable={insertVariable}
+            hasTextSelected={hasTextSelected}
+          />
+
+          {/* Center: Canvas */}
+          <Box
+            style={{
+              flex: 1,
+              overflow: "auto",
+              display: "flex",
+              justifyContent: "center",
+              alignItems: "flex-start",
+              padding: 24,
+              background: "#e2e8f0",
+            }}
+          >
+            <Paper
+              shadow="xl"
+              radius="sm"
+              style={{
+                display: "inline-block",
+                overflow: "hidden",
+                boxShadow: "0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.12)",
+              }}
+            >
+              <EditorCanvas
+                key={currentPage.id}
+                page={currentPage}
+                pxPerMm={PX_PER_MM}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                onUpdateElement={updateElement}
+              />
+            </Paper>
+          </Box>
+
+          {/* Right: Inspector or Page Properties */}
+          {selectedElement ? (
+            <Inspector
+              element={selectedElement}
+              page={currentPage}
+              onChange={(patch) => selectedId && updateElement(selectedId, patch)}
+              onDelete={deleteSelected}
+              onDuplicate={duplicateSelected}
+              onMoveLayer={moveLayer}
+            />
+          ) : (
+            <PageProperties
+              page={currentPage}
+              onUpdatePage={(patch) => updatePage(currentPage.id, patch)}
+            />
+          )}
+        </Box>
       </Box>
+
+      {/* Save name modal (for new templates) */}
+      <SaveNameModal
+        opened={saveModalOpen}
+        onClose={closeSaveModal}
+        onSave={(nom) => doSave(nom)}
+      />
     </AppShell>
+  );
+}
+
+// ── Wrapper that reads search params ──
+
+function EditorWithParams() {
+  const searchParams = useSearchParams();
+  const idParam = searchParams.get("id");
+  const templateId = idParam ? parseInt(idParam, 10) : null;
+
+  return <EditorInner templateId={templateId} />;
+}
+
+export default function TemplateEditorPage() {
+  return (
+    <Suspense fallback={
+      <Box ta="center" py="xl"><Loader /></Box>
+    }>
+      <EditorWithParams />
+    </Suspense>
   );
 }
