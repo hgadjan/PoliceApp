@@ -204,3 +204,180 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Ministry line at the very top */
+.ministry {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  opacity: 0.55;
+  margin-bottom: 12px;
+}
+
+/* DOSSIER bandeau */
+.bandeau {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border: 2px solid var(--ink);
+  background: rgba(255, 255, 255, 0.4);
+  padding: 10px 14px;
+  margin-bottom: 18px;
+  font-family: var(--mono);
+}
+
+.bandeauTitle {
+  font-weight: 900;
+  font-size: 16px;
+  letter-spacing: 0.25em;
+}
+
+.bandeauDno {
+  font-size: 11px;
+  letter-spacing: 0.15em;
+}
+
+/* Hero layout */
+.hero {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 24px;
+  margin-bottom: 18px;
+}
+
+/* Photo card with paper-clip */
+.photoCard {
+  position: relative;
+  background: #fff;
+  padding: 8px 8px 28px;
+  border: 1px solid var(--rule);
+  transform: rotate(-1.5deg);
+  box-shadow: 3px 4px 8px rgba(0, 0, 0, 0.15);
+}
+
+.photoCard::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 30px;
+  height: 18px;
+  background: #94a3b8;
+  border-radius: 2px 2px 5px 5px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.2);
+}
+
+.photoFrame {
+  aspect-ratio: 3 / 4;
+  background: linear-gradient(135deg, #5a4a30 0%, #8b7355 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 48px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  overflow: hidden;
+}
+
+.photoFrame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: sepia(0.25) contrast(0.95);
+}
+
+.photoCaption {
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  margin-top: 6px;
+  color: var(--rule);
+}
+
+/* Identity block */
+.heroName {
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  margin: 0 0 4px;
+  text-transform: uppercase;
+  border-bottom: 2px solid var(--ink);
+  padding-bottom: 6px;
+}
+
+.heroGrade {
+  font-size: 14px;
+  margin: 10px 0 0;
+}
+
+.heroIds {
+  font-family: var(--mono);
+  font-size: 12px;
+  margin: 6px 0 0;
+  opacity: 0.8;
+  letter-spacing: 0.05em;
+}
+
+.heroIds strong {
+  font-weight: 700;
+  opacity: 1;
+}
+
+.statusPill {
+  display: inline-block;
+  margin-top: 12px;
+  background: var(--active);
+  color: #fff;
+  padding: 4px 14px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.statusPill[data-statut="RETRAITE"] {
+  background: #525252;
+}
+
+.statusPill[data-statut="SUSPENDU"] {
+  background: #b45309;
+}
+
+.heroActions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* CONFIDENTIEL stamp */
+.stamp {
+  position: absolute;
+  top: 22px;
+  right: 28px;
+  border: 3px solid var(--stamp);
+  color: var(--stamp);
+  padding: 6px 14px;
+  font-family: var(--mono);
+  font-weight: 900;
+  font-size: 16px;
+  letter-spacing: 0.15em;
+  transform: rotate(-8deg);
+  opacity: 0.85;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.stampSub {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  text-align: center;
+  margin-top: 2px;
+  font-weight: 700;
+}

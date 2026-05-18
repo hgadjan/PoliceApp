@@ -10,6 +10,7 @@ import { templatesApi } from "@/lib/api/templates";
 import { renderAgentTemplate } from "@/lib/template-engine";
 import { generateCardPdf, downloadPdf } from "@/lib/card-pdf-generator";
 import { CardPreviewModal } from "../card-preview-modal";
+import { DossierHero } from "./dossier-hero";
 import { DossierKpis } from "./dossier-kpis";
 import { DossierInfoPanel } from "./dossier-info-panel";
 import { DossierCardPreview } from "./dossier-card-preview";
@@ -53,9 +54,14 @@ export function AgentDetailDossier({ agent }: { agent: Agent }) {
 
   return (
     <div className={styles.dossier}>
-      <h1 style={{ fontFamily: "var(--mono)", margin: 0 }}>
-        {agent.nom} {agent.prenom}
-      </h1>
+      <DossierHero
+        agent={agent}
+        grade={grade}
+        corps={corpsObj}
+        onOpenPreview={openPreview}
+        onRegenerate={handleRegenerate}
+        regenerating={generating}
+      />
 
       <DossierKpis agent={agent} />
 
