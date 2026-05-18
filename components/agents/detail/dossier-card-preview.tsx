@@ -26,7 +26,7 @@ export function DossierCardPreview({
   regenerating,
 }: Props) {
   const [html, setHtml] = useState<string | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "no-template" | "error">("loading");
+  const [state, setState] = useState<"loading" | "ready" | "no-template">("loading");
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
@@ -64,15 +64,16 @@ export function DossierCardPreview({
 
       <div
         className={styles.cardSlot}
-        onClick={onOpenPreview}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
+        onClick={state === "ready" ? onOpenPreview : undefined}
+        role={state === "ready" ? "button" : undefined}
+        tabIndex={state === "ready" ? 0 : undefined}
+        onKeyDown={state === "ready" ? (e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             onOpenPreview();
           }
-        }}
+        } : undefined}
+        style={state === "ready" ? undefined : { cursor: "default" }}
       >
         {state === "loading" && (
           <div className={styles.cardPlaceholder}>Chargement…</div>
@@ -93,9 +94,6 @@ export function DossierCardPreview({
               Configurer un template →
             </a>
           </div>
-        )}
-        {state === "error" && (
-          <div className={styles.cardPlaceholder}>Aperçu indisponible</div>
         )}
       </div>
 
