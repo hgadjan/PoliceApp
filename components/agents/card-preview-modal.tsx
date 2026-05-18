@@ -73,7 +73,7 @@ export function CardPreviewModal({ agent, grade, corps, opened, onClose }: Props
     if (!html) return;
     setDownloading(true);
     try {
-      const bytes = await generateCardPdf(html, { pageWidthMm: 85.6, pageHeightMm: 54 });
+      const bytes = await generateCardPdf(html, { pageWidthMm: 54, pageHeightMm: 85.6 });
       downloadPdf(bytes, `apercu-${agent.matricule}.pdf`);
       notifications.show({ color: "green", message: "PDF d'aperçu téléchargé" });
     } catch (e) {
@@ -115,8 +115,8 @@ export function CardPreviewModal({ agent, grade, corps, opened, onClose }: Props
             <iframe
               ref={iframeRef}
               style={{
-                width: "85.6mm",
-                minHeight: "120mm",
+                width: "54mm",
+                minHeight: "180mm",
                 border: "none",
                 background: "transparent",
               }}
@@ -125,7 +125,7 @@ export function CardPreviewModal({ agent, grade, corps, opened, onClose }: Props
             />
           </Box>
           <Text size="xs" c="dimmed" ta="center" mt="xs">
-            Affichage à l'échelle réelle (85.6 × 54 mm par face). Rendu PDF identique.
+            Affichage à l'échelle réelle (54 × 85.6 mm par face, portrait). Rendu PDF identique.
           </Text>
           <Group justify="flex-end" mt="md">
             <Button variant="default" onClick={onClose}>Fermer</Button>
