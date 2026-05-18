@@ -1097,10 +1097,9 @@ function EditorInner({ templateId }: { templateId: number | null }) {
                   value={page.id}
                   rightSection={
                     doc.pages.length > 1 ? (
-                      <ActionIcon
-                        size={14}
-                        variant="subtle"
-                        color="gray"
+                      <span
+                        role="button"
+                        aria-label={`Supprimer la page ${page.name}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           modals.openConfirmModal({
@@ -1111,9 +1110,25 @@ function EditorInner({ templateId }: { templateId: number | null }) {
                             onConfirm: () => deletePage(page.id),
                           });
                         }}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          width: 16,
+                          height: 16,
+                          borderRadius: 4,
+                          cursor: "pointer",
+                          color: "var(--mantine-color-gray-6)",
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.background = "var(--mantine-color-gray-2)";
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.background = "transparent";
+                        }}
                       >
                         <IconX size={10} />
-                      </ActionIcon>
+                      </span>
                     ) : undefined
                   }
                   fz="xs"

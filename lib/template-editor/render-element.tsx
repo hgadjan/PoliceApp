@@ -211,6 +211,7 @@ function RenderPhotoPreviewImage({
   pageHeight,
 }: { photoUrl: string; el: PhotoPlaceholder } & ElementRenderProps) {
   const nodeRef = React.useRef<Konva.Image | null>(null);
+  const rectRef = React.useRef<Konva.Rect | null>(null);
   const [img, status] = useImage(photoUrl, "anonymous");
   const x = mmToPx(el.x, pxPerMm);
   const y = mmToPx(el.y, pxPerMm);
@@ -246,7 +247,6 @@ function RenderPhotoPreviewImage({
   }
 
   // Fallback while loading or on error: gray placeholder
-  const rectRef = React.useRef<Konva.Rect | null>(null);
   return (
     <>
       <Rect
