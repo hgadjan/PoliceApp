@@ -22,7 +22,7 @@ export function DossierInfoPanel({ agent, grade, corps }: Props) {
 
       <div className={styles.row}>
         <span className={styles.rowLabel}>Sexe</span>
-        <span className={styles.rowValue}>{agent.sexe === "M" ? "Masculin" : "Féminin"}</span>
+        <span className={styles.rowValue}>{agent.sexe === "M" ? "Masculin" : agent.sexe === "F" ? "Féminin" : "—"}</span>
       </div>
 
       <div className={styles.row}>
