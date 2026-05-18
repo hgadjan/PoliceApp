@@ -17,6 +17,7 @@ import type {
 } from "@/types/template-editor";
 import { mmToPx, ptToPx } from "@/lib/template-editor/coords";
 import { templatesApi } from "@/lib/api/templates";
+import { substituteVariables } from "@/lib/template-engine";
 import type Konva from "konva";
 
 export interface ElementRenderProps {
@@ -31,6 +32,8 @@ export interface ElementRenderProps {
   /** page bounds in px for dragBoundFunc */
   pageWidth: number;
   pageHeight: number;
+  /** When provided, substitute {{vars}} in text and show real photo */
+  previewVars?: Record<string, string> | null;
 }
 
 /* ── helpers ── */
@@ -65,6 +68,7 @@ export function RenderText({
   onTransformEnd,
   pageWidth,
   pageHeight,
+  previewVars,
 }: { el: TextElement } & ElementRenderProps) {
   const nodeRef = React.useRef<Konva.Text | null>(null);
   const x = mmToPx(el.x, pxPerMm);
@@ -81,7 +85,9 @@ export function RenderText({
       .filter(Boolean)
       .join(" ") || "normal";
 
-  let displayText = el.content;
+  // In preview mode, substitute variables; otherwise show raw content
+  const rawContent = previewVars != null ? substituteVariables(el.content, previewVars) : el.content;
+  let displayText = rawContent;
   if (el.textTransform === "uppercase") displayText = displayText.toUpperCase();
   else if (el.textTransform === "lowercase")
     displayText = displayText.toLowerCase();
@@ -131,6 +137,7 @@ export function RenderImageElement({
   onTransformEnd,
   pageWidth,
   pageHeight,
+  // previewVars not used for image elements
 }: { el: ImageElement } & ElementRenderProps) {
   const nodeRef = React.useRef<Konva.Image | null>(null);
   const url = templatesApi.assetUrl(el.assetFilename);
@@ -190,6 +197,83 @@ export function RenderImageElement({
 
 /* ── Photo Placeholder ── */
 
+function RenderPhotoPreviewImage({
+  photoUrl,
+  el,
+  pxPerMm,
+  draggable,
+  isSelected,
+  onSelect,
+  onDragMove,
+  onDragEnd,
+  onTransformEnd,
+  pageWidth,
+  pageHeight,
+}: { photoUrl: string; el: PhotoPlaceholder } & ElementRenderProps) {
+  const nodeRef = React.useRef<Konva.Image | null>(null);
+  const [img, status] = useImage(photoUrl, "anonymous");
+  const x = mmToPx(el.x, pxPerMm);
+  const y = mmToPx(el.y, pxPerMm);
+  const w = mmToPx(el.w, pxPerMm);
+  const h = mmToPx(el.h, pxPerMm);
+
+  const sharedProps = {
+    x,
+    y,
+    width: w,
+    height: h,
+    rotation: el.rotation,
+    draggable,
+    onClick: (e: Konva.KonvaEventObject<MouseEvent>) => onSelect(e.evt.shiftKey),
+    onTap: () => onSelect(false),
+    onDragMove,
+    onDragEnd,
+    onTransformEnd,
+    dragBoundFunc: makeDragBound(nodeRef as React.RefObject<Konva.Node | null>, pageWidth, pageHeight),
+    stroke: isSelected ? "#3b82f6" : el.border?.color,
+    strokeWidth: isSelected ? 1.5 : el.border ? mmToPx(el.border.widthMm, pxPerMm) : 0,
+  };
+
+  if (status === "loaded" && img) {
+    return (
+      <KonvaImage
+        ref={nodeRef as React.RefObject<Konva.Image | null>}
+        id={el.id}
+        image={img}
+        {...sharedProps}
+      />
+    );
+  }
+
+  // Fallback while loading or on error: gray placeholder
+  const rectRef = React.useRef<Konva.Rect | null>(null);
+  return (
+    <>
+      <Rect
+        ref={rectRef}
+        id={el.id}
+        fill={status === "failed" ? "#fca5a5" : "#94a3b8"}
+        {...sharedProps}
+        dragBoundFunc={makeDragBound(rectRef, pageWidth, pageHeight)}
+      />
+      <Text
+        x={x}
+        y={y}
+        width={w}
+        height={h}
+        rotation={el.rotation}
+        text={status === "failed" ? "ERR" : "…"}
+        fontSize={Math.min(w, h) * 0.2}
+        fontFamily="sans-serif"
+        fill="white"
+        align="center"
+        verticalAlign="middle"
+        listening={false}
+      />
+    </>
+  );
+}
+
 export function RenderPhotoPlaceholder({
   el,
   pxPerMm,
@@ -201,12 +285,34 @@ export function RenderPhotoPlaceholder({
   onTransformEnd,
   pageWidth,
   pageHeight,
+  previewVars,
 }: { el: PhotoPlaceholder } & ElementRenderProps) {
   const nodeRef = React.useRef<Konva.Rect | null>(null);
   const x = mmToPx(el.x, pxPerMm);
   const y = mmToPx(el.y, pxPerMm);
   const w = mmToPx(el.w, pxPerMm);
   const h = mmToPx(el.h, pxPerMm);
+
+  // In preview mode with a valid photo URL, show the real photo
+  const photoUrl = previewVars?.photo_url ?? "";
+  if (previewVars != null && photoUrl) {
+    return (
+      <RenderPhotoPreviewImage
+        photoUrl={photoUrl}
+        el={el}
+        pxPerMm={pxPerMm}
+        draggable={draggable}
+        isSelected={isSelected}
+        onSelect={onSelect}
+        onDragMove={onDragMove}
+        onDragEnd={onDragEnd}
+        onTransformEnd={onTransformEnd}
+        pageWidth={pageWidth}
+        pageHeight={pageHeight}
+        previewVars={previewVars}
+      />
+    );
+  }
 
   // Photo placeholder uses a group-like approach: Rect as main hit target
   return (
@@ -271,6 +377,7 @@ export function RenderRect({
   onTransformEnd,
   pageWidth,
   pageHeight,
+  // previewVars not used for rect elements
 }: { el: RectElement } & ElementRenderProps) {
   const nodeRef = React.useRef<Konva.Rect | null>(null);
 
@@ -317,6 +424,7 @@ export function RenderLine({
   onTransformEnd,
   pageWidth,
   pageHeight,
+  // previewVars not used for line elements
 }: { el: LineElement } & ElementRenderProps) {
   const nodeRef = React.useRef<Konva.Line | null>(null);
   const x = mmToPx(el.x, pxPerMm);
@@ -358,6 +466,7 @@ export function RenderElement({
   onTransformEnd,
   pageWidth,
   pageHeight,
+  previewVars,
 }: { el: ElementDoc } & ElementRenderProps) {
   if (el.visible === false) return null;
 
@@ -371,6 +480,7 @@ export function RenderElement({
     onTransformEnd,
     pageWidth,
     pageHeight,
+    previewVars,
   };
 
   switch (el.type) {
