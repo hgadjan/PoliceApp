@@ -185,6 +185,7 @@
   background: var(--paper);
   color: var(--ink);
   cursor: pointer;
+  line-height: 1;
 }
 
 .btn:hover {

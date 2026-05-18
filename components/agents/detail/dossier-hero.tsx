@@ -34,7 +34,7 @@ export function DossierHero({
 }: Props) {
   const photoSrc = agent.photo_path ? agentsApi.photoUrl(agent.matricule) : null;
   const dossierNum = `DOSS-${agent.matricule}-PN`;
-  const filedOn = dayjs(agent.created_at).format("DD.MM.YYYY");
+  const filedOn = agent.created_at ? dayjs(agent.created_at).format("DD.MM.YYYY") : "—";
 
   return (
     <>
