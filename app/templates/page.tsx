@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
-import { Button, Paper, Loader, Box, Text } from "@mantine/core";
-import { IconPlus } from "@tabler/icons-react";
+import { Button, Paper, Loader, Box, Text, Group } from "@mantine/core";
+import { IconPlus, IconEdit } from "@tabler/icons-react";
+import Link from "next/link";
 import { useDisclosure } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
@@ -46,7 +47,21 @@ export default function TemplatesPage() {
       <PageHeader
         title="Templates de cartes"
         description={`${data?.length ?? 0} template${(data?.length ?? 0) > 1 ? "s" : ""} importé${(data?.length ?? 0) > 1 ? "s" : ""}`}
-        actions={<Button leftSection={<IconPlus size={14} />} onClick={openImport}>Importer un template</Button>}
+        actions={
+          <Group gap="sm">
+            <Button
+              component={Link}
+              href="/templates/editor"
+              leftSection={<IconEdit size={14} />}
+              variant="light"
+            >
+              Nouvel éditeur
+            </Button>
+            <Button leftSection={<IconPlus size={14} />} onClick={openImport}>
+              Importer un template
+            </Button>
+          </Group>
+        }
       />
 
       <Paper withBorder radius="md" style={{ borderColor: "#e2e8f0", overflow: "hidden" }}>
