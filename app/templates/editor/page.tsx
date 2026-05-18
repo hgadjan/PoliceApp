@@ -21,10 +21,10 @@ import {
   Alert,
   Loader,
 } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import {
+  IconArrowLeft,
   IconDeviceFloppy,
   IconDownload,
   IconFileTypePdf,
@@ -33,8 +33,8 @@ import {
   IconPhoto,
   IconInfoCircle,
 } from "@tabler/icons-react";
+import Link from "next/link";
 import { AppShell } from "@/components/layout/app-shell";
-import { PageHeader } from "@/components/layout/page-header";
 import type { TemplateDoc, ElementDoc, TextElement, PageDoc } from "@/types/template-editor";
 import { newTemplate, newElementId } from "@/lib/template-editor/defaults";
 import { templateDocToHtml } from "@/lib/template-editor/to-html";
@@ -198,40 +198,6 @@ function PageProperties({
   );
 }
 
-// ── Save Name Modal ──
-
-function SaveNameModal({
-  opened,
-  onClose,
-  onSave,
-}: {
-  opened: boolean;
-  onClose: () => void;
-  onSave: (nom: string) => void;
-}) {
-  const [nom, setNom] = useState("");
-  return (
-    <Modal opened={opened} onClose={onClose} title="Nommer le template" size="sm">
-      <Stack gap="sm">
-        <TextInput
-          label="Nom du template"
-          placeholder="Mon template"
-          value={nom}
-          onChange={(e) => setNom(e.currentTarget.value)}
-          autoFocus
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && nom.trim()) onSave(nom.trim());
-          }}
-        />
-        <Group justify="flex-end" gap="sm">
-          <Button variant="default" onClick={onClose}>Annuler</Button>
-          <Button disabled={!nom.trim()} onClick={() => onSave(nom.trim())}>Créer</Button>
-        </Group>
-      </Stack>
-    </Modal>
-  );
-}
-
 // ── Inner editor (receives resolved templateId) ──
 
 function EditorInner({ templateId }: { templateId: number | null }) {
@@ -244,14 +210,14 @@ function EditorInner({ templateId }: { templateId: number | null }) {
   const [currentPageId, setCurrentPageId] = useState<string>("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [noJson, setNoJson] = useState(false);
-  const [saveModalOpen, { open: openSaveModal, close: closeSaveModal }] = useDisclosure();
   const [isSaving, setIsSaving] = useState(false);
   const [isPdfGenerating, setIsPdfGenerating] = useState(false);
+  const [templateName, setTemplateName] = useState("Nouveau template");
+  const [templateDescription, setTemplateDescription] = useState("");
 
   // ── Initialize doc from existing template or create new ──
   useEffect(() => {
     if (templateId === null) {
-      // New template
       const d = newTemplate();
       d.pages[0].backgroundColor = "#f8fafc";
       setDoc(d);
@@ -260,6 +226,9 @@ function EditorInner({ templateId }: { templateId: number | null }) {
       return;
     }
     if (!existingTemplate) return;
+
+    setTemplateName(existingTemplate.nom);
+    setTemplateDescription(existingTemplate.description ?? "");
 
     if (existingTemplate.json) {
       try {
@@ -446,37 +415,34 @@ function EditorInner({ templateId }: { templateId: number | null }) {
   }, [deleteSelected]);
 
   // ── Save ──
-  const doSave = useCallback(async (nomOverride?: string) => {
+  const handleSave = useCallback(async () => {
     if (!doc) return;
     const html = templateDocToHtml(doc);
     const jsonStr = JSON.stringify(doc);
+    const nom = templateName.trim() || "Nouveau template";
+    const description = templateDescription.trim() || null;
 
     try {
       setIsSaving(true);
       if (templateId !== null) {
-        await updateTemplate.mutateAsync({ id: templateId, data: { html, json: jsonStr } });
+        await updateTemplate.mutateAsync({
+          id: templateId,
+          data: { nom, description, html, json: jsonStr },
+        });
         notifications.show({ color: "green", message: "Template sauvegardé." });
+        setNoJson(false);
       } else {
-        const nom = nomOverride ?? doc.meta?.name ?? "Nouveau template";
-        const created = await createTemplate.mutateAsync({ nom, html, json: jsonStr });
-        router.replace(`/templates/editor?id=${created.id}`);
+        const created = await createTemplate.mutateAsync({ nom, description, html, json: jsonStr, par_defaut: false });
         notifications.show({ color: "green", message: "Template créé." });
-        closeSaveModal();
+        setNoJson(false);
+        router.replace(`/templates/editor?id=${created.id}`);
       }
     } catch (e) {
       notifications.show({ color: "red", message: e instanceof Error ? e.message : "Erreur lors de la sauvegarde." });
     } finally {
       setIsSaving(false);
     }
-  }, [doc, templateId, updateTemplate, createTemplate, router, closeSaveModal]);
-
-  const handleSave = useCallback(() => {
-    if (templateId === null) {
-      openSaveModal();
-    } else {
-      doSave();
-    }
-  }, [templateId, openSaveModal, doSave]);
+  }, [doc, templateId, templateName, templateDescription, updateTemplate, createTemplate, router]);
 
   // ── Export HTML ──
   const handleExportHtml = useCallback(() => {
@@ -486,12 +452,12 @@ function EditorInner({ templateId }: { templateId: number | null }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${existingTemplate?.nom ?? doc.meta?.name ?? "template"}.html`;
+    a.download = `${templateName || "template"}.html`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, [doc, existingTemplate?.nom]);
+  }, [doc, templateName]);
 
   // ── Export PDF preview ──
   const handleExportPdf = useCallback(async () => {
@@ -523,41 +489,82 @@ function EditorInner({ templateId }: { templateId: number | null }) {
 
   return (
     <AppShell breadcrumbs={[{ label: "Templates", href: "/templates" }, { label: "Éditeur" }]}>
-      <PageHeader
-        title={existingTemplate?.nom ? `Éditeur — ${existingTemplate.nom}` : "Éditeur visuel"}
-        description="Cliquer pour sélectionner · Glisser pour déplacer · Poignées pour redimensionner / tourner"
-        actions={
-          <Group gap="sm">
-            <Button
-              leftSection={<IconFileTypePdf size={14} />}
-              variant="light"
-              loading={isPdfGenerating}
-              onClick={handleExportPdf}
-            >
-              Aperçu PDF
-            </Button>
-            <Button
-              leftSection={<IconDownload size={14} />}
-              variant="light"
-              onClick={handleExportHtml}
-            >
-              Exporter HTML
-            </Button>
+
+      {/* ── Topbar ── */}
+      <Paper
+        withBorder
+        px="md"
+        py="xs"
+        mb="sm"
+        radius="md"
+        style={{ borderColor: "var(--mantine-color-gray-3)" }}
+      >
+        <Group gap="sm" wrap="nowrap">
+          <Button
+            component={Link}
+            href="/templates"
+            variant="subtle"
+            size="sm"
+            leftSection={<IconArrowLeft size={14} />}
+            px="xs"
+          >
+            Templates
+          </Button>
+
+          <TextInput
+            placeholder="Nom du template"
+            value={templateName}
+            onChange={(e) => setTemplateName(e.currentTarget.value)}
+            size="sm"
+            style={{ flex: 1, maxWidth: 280 }}
+          />
+
+          <TextInput
+            placeholder="Description (optionnelle)"
+            value={templateDescription}
+            onChange={(e) => setTemplateDescription(e.currentTarget.value)}
+            size="sm"
+            style={{ flex: 2 }}
+          />
+
+          <Group gap="xs" wrap="nowrap">
+            <Tooltip label="Aperçu PDF" withArrow>
+              <Button
+                leftSection={<IconFileTypePdf size={14} />}
+                variant="light"
+                size="sm"
+                loading={isPdfGenerating}
+                onClick={handleExportPdf}
+              >
+                PDF
+              </Button>
+            </Tooltip>
+            <Tooltip label="Exporter HTML" withArrow>
+              <Button
+                leftSection={<IconDownload size={14} />}
+                variant="light"
+                size="sm"
+                onClick={handleExportHtml}
+              >
+                HTML
+              </Button>
+            </Tooltip>
             <Button
               leftSection={<IconDeviceFloppy size={14} />}
+              size="sm"
               loading={isSaving}
               onClick={handleSave}
             >
-              Sauvegarder
+              Enregistrer
             </Button>
           </Group>
-        }
-      />
+        </Group>
+      </Paper>
 
       {noJson && (
         <Alert icon={<IconInfoCircle size={16} />} color="blue" mb="sm">
-          Ce template n&apos;a pas de version visuelle — un nouveau document vide a été créé.
-          Les modifications dans l&apos;éditeur remplaceront le HTML actuel à la sauvegarde.
+          Ce template n&apos;a pas encore de structure visuelle. Un canevas vide est utilisé —
+          votre première sauvegarde créera la structure JSON.
         </Alert>
       )}
 
@@ -566,7 +573,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
         style={{
           display: "flex",
           flexDirection: "column",
-          height: "calc(100vh - 200px)",
+          height: "calc(100vh - 220px)",
           minHeight: 500,
           border: "1px solid var(--mantine-color-gray-3)",
           borderRadius: 8,
@@ -695,13 +702,6 @@ function EditorInner({ templateId }: { templateId: number | null }) {
           )}
         </Box>
       </Box>
-
-      {/* Save name modal (for new templates) */}
-      <SaveNameModal
-        opened={saveModalOpen}
-        onClose={closeSaveModal}
-        onSave={(nom) => doSave(nom)}
-      />
     </AppShell>
   );
 }
