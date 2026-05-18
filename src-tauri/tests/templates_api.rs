@@ -96,3 +96,47 @@ async fn test_delete_non_default_succeeds() {
     let resp = app.oneshot(req(Method::DELETE, &format!("/api/templates/{}", id), None)).await.unwrap();
     assert_eq!(resp.status(), StatusCode::NO_CONTENT);
 }
+
+#[tokio::test]
+async fn test_import_html_creates_template() {
+    use std::io::Write;
+    let app = make_app().await;
+    let boundary = "----testboundary";
+    let mut body = Vec::new();
+    write!(body, "--{}\r\n", boundary).unwrap();
+    write!(body, "Content-Disposition: form-data; name=\"nom\"\r\n\r\n").unwrap();
+    write!(body, "MyTemplate\r\n").unwrap();
+    write!(body, "--{}\r\n", boundary).unwrap();
+    write!(body, "Content-Disposition: form-data; name=\"file\"; filename=\"t.html\"\r\n").unwrap();
+    write!(body, "Content-Type: text/html\r\n\r\n").unwrap();
+    write!(body, "<html><body>{{{{matricule}}}}</body></html>\r\n").unwrap();
+    write!(body, "--{}--\r\n", boundary).unwrap();
+
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/templates/import-html")
+        .header("content-type", format!("multipart/form-data; boundary={}", boundary))
+        .body(Body::from(body)).unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body = read(resp).await;
+    assert_eq!(body["nom"], "MyTemplate");
+    assert!(body["html"].as_str().unwrap().contains("{{matricule}}"));
+}
+
+#[tokio::test]
+async fn test_export_html_returns_raw() {
+    let app = make_app().await;
+    let payload = json!({"nom": "Exp", "html": "<html>x</html>"});
+    let r = app.clone().oneshot(req(Method::POST, "/api/templates", Some(payload))).await.unwrap();
+    let id = read(r).await["id"].as_i64().unwrap();
+
+    let resp = app.oneshot(req(Method::GET, &format!("/api/templates/{}/export-html", id), None)).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let ct = resp.headers().get("content-type").unwrap().to_str().unwrap().to_string();
+    assert!(ct.contains("text/html"));
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let html = String::from_utf8(bytes.to_vec()).unwrap();
+    assert_eq!(html, "<html>x</html>");
+}

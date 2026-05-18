@@ -32,7 +32,13 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/stats", get(api::stats::stats))
         .route("/api/templates", get(api::templates::list).post(api::templates::create))
         .route("/api/templates/default", get(api::templates::get_default))
+        .route("/api/templates/import-html", axum::routing::post(api::template_io::import_html))
+        .route("/api/templates/import-json", axum::routing::post(api::template_io::import_json))
+        .route("/api/templates/assets", get(api::template_assets::list).post(api::template_assets::upload))
+        .route("/api/templates/assets/:filename", get(api::template_assets::serve).delete(api::template_assets::delete_))
         .route("/api/templates/:id", get(api::templates::get_one).patch(api::templates::patch).delete(api::templates::delete_))
+        .route("/api/templates/:id/export-html", get(api::template_io::export_html))
+        .route("/api/templates/:id/export-json", get(api::template_io::export_json))
         .with_state(state)
         .layer(cors)
 }

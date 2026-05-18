@@ -26,6 +26,16 @@ pub fn photos_dir() -> Result<PathBuf> {
     Ok(dir)
 }
 
+/// Retourne le chemin du dossier `templates/assets/` à côté de la DB.
+pub fn templates_assets_dir() -> Result<PathBuf> {
+    let proj = ProjectDirs::from("ne.gov", "PoliceApp", "PoliceApp")
+        .context("Impossible de résoudre le dossier app data")?;
+    let dir = proj.data_dir().join("templates").join("assets");
+    std::fs::create_dir_all(&dir)
+        .with_context(|| format!("Création du dossier {:?} impossible", dir))?;
+    Ok(dir)
+}
+
 /// Ouvre le pool SQLite et applique les migrations embarquées.
 pub async fn init_pool() -> Result<SqlitePool> {
     let path = db_path()?;
