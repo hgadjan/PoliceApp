@@ -44,3 +44,41 @@
   position: relative;
   z-index: 1;
 }
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin: 18px 0;
+}
+
+.kpi {
+  border: 1px solid var(--ink);
+  background: rgba(255, 255, 255, 0.35);
+  padding: 10px 12px;
+}
+
+.kpiLabel {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.kpiValue {
+  font-size: 20px;
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+.kpiSub {
+  font-family: var(--mono);
+  font-size: 10px;
+  opacity: 0.6;
+  margin-top: 1px;
+}
+
+.kpiValueOk {
+  color: var(--active);
+}
