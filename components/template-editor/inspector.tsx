@@ -39,6 +39,11 @@ import {
   IconArrowDown,
   IconArrowBarToUp,
   IconArrowBarToDown,
+  IconLayoutDistributeHorizontal,
+  IconLayoutDistributeVertical,
+  IconLayoutAlignLeft,
+  IconLayoutAlignRight,
+  IconLayoutAlignCenter,
 } from "@tabler/icons-react";
 import type {
   ElementDoc,
@@ -51,14 +56,22 @@ import type {
 } from "@/types/template-editor";
 import { useTemplateAssets } from "@/hooks/use-templates";
 import { templatesApi } from "@/lib/api/templates";
+import { LayersPanel } from "./layers-panel";
+import { IconStack2 } from "@tabler/icons-react";
 
-interface InspectorProps {
-  element: ElementDoc | null;
+export interface InspectorProps {
+  elements: ElementDoc[];
   page: PageDoc;
-  onChange: (patch: Partial<ElementDoc>) => void;
-  onDelete: () => void;
-  onDuplicate: () => void;
-  onMoveLayer: (direction: "up" | "down" | "top" | "bottom") => void;
+  selectedIds: string[];
+  onSelect: (ids: string[]) => void;
+  onChange: (id: string, patch: Partial<ElementDoc>) => void;
+  onDelete: (ids: string[]) => void;
+  onDuplicate: (ids: string[]) => void;
+  onMoveLayer: (ids: string[], direction: "up" | "down" | "top" | "bottom") => void;
+  onAlign: (axis: "left" | "centerH" | "right" | "top" | "centerV" | "bottom") => void;
+  onDistribute: (axis: "horizontal" | "vertical") => void;
+  onUpdateElement: (id: string, patch: Partial<ElementDoc>) => void;
+  onReorderElements: (newOrder: ElementDoc[]) => void;
 }
 
 /* ── Asset Picker Modal ── */
@@ -566,12 +579,14 @@ function PositionTab({
 
 function LayerTab({
   el,
+  ids,
   onUpdate,
   onMoveLayer,
 }: {
   el: ElementDoc;
+  ids: string[];
   onUpdate: (p: Partial<ElementDoc>) => void;
-  onMoveLayer: (direction: "up" | "down" | "top" | "bottom") => void;
+  onMoveLayer: (ids: string[], direction: "up" | "down" | "top" | "bottom") => void;
 }) {
   return (
     <Stack gap="sm">
@@ -580,39 +595,39 @@ function LayerTab({
       </Text>
       <Group gap="xs" wrap="wrap">
         <Tooltip label="Vers le haut">
-          <ActionIcon variant="default" onClick={() => onMoveLayer("up")}>
+          <ActionIcon variant="default" onClick={() => onMoveLayer(ids, "up")}>
             <IconArrowUp size={14} />
           </ActionIcon>
         </Tooltip>
         <Tooltip label="Vers le bas">
-          <ActionIcon variant="default" onClick={() => onMoveLayer("down")}>
+          <ActionIcon variant="default" onClick={() => onMoveLayer(ids, "down")}>
             <IconArrowDown size={14} />
           </ActionIcon>
         </Tooltip>
         <Tooltip label="Devant tout">
-          <ActionIcon variant="default" onClick={() => onMoveLayer("top")}>
+          <ActionIcon variant="default" onClick={() => onMoveLayer(ids, "top")}>
             <IconArrowBarToUp size={14} />
           </ActionIcon>
         </Tooltip>
         <Tooltip label="Derrière tout">
-          <ActionIcon variant="default" onClick={() => onMoveLayer("bottom")}>
+          <ActionIcon variant="default" onClick={() => onMoveLayer(ids, "bottom")}>
             <IconArrowBarToDown size={14} />
           </ActionIcon>
         </Tooltip>
       </Group>
       <Group gap="xs">
-        <Button size="xs" variant="default" onClick={() => onMoveLayer("up")}>
+        <Button size="xs" variant="default" onClick={() => onMoveLayer(ids, "up")}>
           Vers le haut
         </Button>
-        <Button size="xs" variant="default" onClick={() => onMoveLayer("down")}>
+        <Button size="xs" variant="default" onClick={() => onMoveLayer(ids, "down")}>
           Vers le bas
         </Button>
       </Group>
       <Group gap="xs">
-        <Button size="xs" variant="default" onClick={() => onMoveLayer("top")}>
+        <Button size="xs" variant="default" onClick={() => onMoveLayer(ids, "top")}>
           Devant tout
         </Button>
-        <Button size="xs" variant="default" onClick={() => onMoveLayer("bottom")}>
+        <Button size="xs" variant="default" onClick={() => onMoveLayer(ids, "bottom")}>
           Derrière tout
         </Button>
       </Group>
@@ -631,6 +646,135 @@ function LayerTab({
   );
 }
 
+/* ── Multi-select panel ── */
+
+function MultiSelectPanel({
+  elements,
+  onDelete,
+  onAlign,
+  onDistribute,
+  onMoveLayer,
+}: {
+  elements: ElementDoc[];
+  onDelete: (ids: string[]) => void;
+  onAlign: (axis: "left" | "centerH" | "right" | "top" | "centerV" | "bottom") => void;
+  onDistribute: (axis: "horizontal" | "vertical") => void;
+  onMoveLayer: (ids: string[], direction: "up" | "down" | "top" | "bottom") => void;
+}) {
+  const ids = elements.map((e) => e.id);
+  const canDistribute = elements.length >= 3;
+
+  return (
+    <ScrollArea style={{ flex: 1 }}>
+      <Box p="sm">
+        <Stack gap="sm">
+          <Text size="xs" c="dimmed" fs="italic">
+            {elements.length} éléments sélectionnés
+          </Text>
+
+          <Divider label="Aligner" />
+          <Text size="xs" c="dimmed">Horizontal</Text>
+          <Group gap="xs" wrap="wrap">
+            <Tooltip label="Aligner à gauche">
+              <ActionIcon variant="default" onClick={() => onAlign("left")}>
+                <IconLayoutAlignLeft size={14} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Centrer horizontalement">
+              <ActionIcon variant="default" onClick={() => onAlign("centerH")}>
+                <IconLayoutAlignCenter size={14} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Aligner à droite">
+              <ActionIcon variant="default" onClick={() => onAlign("right")}>
+                <IconLayoutAlignRight size={14} />
+              </ActionIcon>
+            </Tooltip>
+          </Group>
+          <Text size="xs" c="dimmed">Vertical</Text>
+          <Group gap="xs" wrap="wrap">
+            <Tooltip label="Aligner en haut">
+              <ActionIcon variant="default" onClick={() => onAlign("top")}>
+                <IconLayoutAlignTop size={14} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Centrer verticalement">
+              <ActionIcon variant="default" onClick={() => onAlign("centerV")}>
+                <IconLayoutAlignMiddle size={14} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Aligner en bas">
+              <ActionIcon variant="default" onClick={() => onAlign("bottom")}>
+                <IconLayoutAlignBottom size={14} />
+              </ActionIcon>
+            </Tooltip>
+          </Group>
+
+          <Divider label="Distribuer" />
+          <Group gap="xs">
+            <Tooltip label={canDistribute ? "Distribuer horizontalement" : "Nécessite au moins 3 éléments"}>
+              <ActionIcon
+                variant="default"
+                disabled={!canDistribute}
+                onClick={() => onDistribute("horizontal")}
+              >
+                <IconLayoutDistributeHorizontal size={14} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label={canDistribute ? "Distribuer verticalement" : "Nécessite au moins 3 éléments"}>
+              <ActionIcon
+                variant="default"
+                disabled={!canDistribute}
+                onClick={() => onDistribute("vertical")}
+              >
+                <IconLayoutDistributeVertical size={14} />
+              </ActionIcon>
+            </Tooltip>
+            <Text size="xs" c="dimmed">
+              {canDistribute ? "Espacer" : "3 éléments min."}
+            </Text>
+          </Group>
+
+          <Divider label="Ordre" />
+          <Group gap="xs" wrap="wrap">
+            <Tooltip label="Vers le haut">
+              <ActionIcon variant="default" onClick={() => onMoveLayer(ids, "up")}>
+                <IconArrowUp size={14} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Vers le bas">
+              <ActionIcon variant="default" onClick={() => onMoveLayer(ids, "down")}>
+                <IconArrowDown size={14} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Devant tout">
+              <ActionIcon variant="default" onClick={() => onMoveLayer(ids, "top")}>
+                <IconArrowBarToUp size={14} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Derrière tout">
+              <ActionIcon variant="default" onClick={() => onMoveLayer(ids, "bottom")}>
+                <IconArrowBarToDown size={14} />
+              </ActionIcon>
+            </Tooltip>
+          </Group>
+
+          <Divider />
+          <Button
+            size="xs"
+            color="red"
+            variant="light"
+            leftSection={<IconTrash size={13} />}
+            onClick={() => onDelete(ids)}
+          >
+            Supprimer la sélection
+          </Button>
+        </Stack>
+      </Box>
+    </ScrollArea>
+  );
+}
+
 /* ── Type label + icon helpers ── */
 
 const TYPE_LABEL: Record<ElementDoc["type"], string> = {
@@ -641,7 +785,7 @@ const TYPE_LABEL: Record<ElementDoc["type"], string> = {
   line: "Ligne",
 };
 
-function TypeIcon({ type }: { type: ElementDoc["type"] }) {
+export function TypeIcon({ type }: { type: ElementDoc["type"] }) {
   const size = 14;
   switch (type) {
     case "text":
@@ -660,39 +804,179 @@ function TypeIcon({ type }: { type: ElementDoc["type"] }) {
 /* ── Main Inspector ── */
 
 export function Inspector({
-  element,
+  elements,
   page,
+  selectedIds,
+  onSelect,
   onChange,
   onDelete,
   onDuplicate,
   onMoveLayer,
+  onAlign,
+  onDistribute,
+  onUpdateElement,
+  onReorderElements,
 }: InspectorProps) {
-  /* Empty state */
-  if (!element) {
+  const singleElement = elements.length === 1 ? elements[0] : null;
+
+  /** Inner content for the "Propriétés" tab */
+  function PropertiesContent() {
+    /* Empty state */
+    if (elements.length === 0) {
+      return (
+        <Box
+          style={{
+            flex: 1,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+          }}
+        >
+          <Text size="sm" c="dimmed" ta="center">
+            Sélectionnez un élément sur le canvas pour modifier ses propriétés.
+          </Text>
+        </Box>
+      );
+    }
+
+    /* Multi-select state */
+    if (elements.length > 1) {
+      return (
+        <>
+          <Box
+            px="sm"
+            py="xs"
+            style={{ borderBottom: "1px solid var(--mantine-color-gray-3)", flexShrink: 0 }}
+          >
+            <Text size="xs" fw={600}>
+              Sélection multiple
+            </Text>
+          </Box>
+          <MultiSelectPanel
+            elements={elements}
+            onDelete={onDelete}
+            onAlign={onAlign}
+            onDistribute={onDistribute}
+            onMoveLayer={onMoveLayer}
+          />
+        </>
+      );
+    }
+
+    /* Single element state */
+    const element = singleElement!;
+    const ids = [element.id];
+
     return (
-      <Box
-        style={{
-          width: 240,
-          flexShrink: 0,
-          borderLeft: "1px solid var(--mantine-color-gray-3)",
-          background: "var(--mantine-color-gray-0)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: 16,
-        }}
-      >
-        <Text size="sm" c="dimmed" ta="center">
-          Sélectionnez un élément sur le canvas pour modifier ses propriétés.
-        </Text>
-      </Box>
+      <>
+        {/* Header */}
+        <Box
+          px="sm"
+          py="xs"
+          style={{ borderBottom: "1px solid var(--mantine-color-gray-3)", flexShrink: 0 }}
+        >
+          <Group justify="space-between" align="center">
+            <Group gap={6} align="center">
+              <TypeIcon type={element.type} />
+              <Text size="xs" fw={600}>
+                {TYPE_LABEL[element.type]}
+              </Text>
+            </Group>
+            <Group gap={4}>
+              <Tooltip label="Dupliquer">
+                <ActionIcon size="sm" variant="subtle" onClick={() => onDuplicate(ids)}>
+                  <IconCopy size={13} />
+                </ActionIcon>
+              </Tooltip>
+              <Tooltip label="Supprimer">
+                <ActionIcon size="sm" variant="subtle" color="red" onClick={() => onDelete(ids)}>
+                  <IconTrash size={13} />
+                </ActionIcon>
+              </Tooltip>
+            </Group>
+          </Group>
+        </Box>
+
+        {/* Sub-Tabs */}
+        <Tabs
+          defaultValue="props"
+          style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}
+        >
+          <Tabs.List px="xs">
+            <Tabs.Tab value="props" fz="xs">
+              Propriétés
+            </Tabs.Tab>
+            <Tabs.Tab value="position" fz="xs">
+              Position
+            </Tabs.Tab>
+            <Tabs.Tab value="layer" fz="xs">
+              Calque
+            </Tabs.Tab>
+          </Tabs.List>
+
+          <ScrollArea style={{ flex: 1 }}>
+            <Box p="sm">
+              <Tabs.Panel value="props">
+                {element.type === "text" && (
+                  <TextProps
+                    el={element}
+                    onUpdate={(p) => onChange(element.id, p as Partial<ElementDoc>)}
+                  />
+                )}
+                {element.type === "image" && (
+                  <ImageProps
+                    el={element}
+                    onUpdate={(p) => onChange(element.id, p as Partial<ElementDoc>)}
+                  />
+                )}
+                {element.type === "photo" && (
+                  <PhotoProps
+                    el={element}
+                    onUpdate={(p) => onChange(element.id, p as Partial<ElementDoc>)}
+                  />
+                )}
+                {element.type === "rect" && (
+                  <RectProps
+                    el={element}
+                    onUpdate={(p) => onChange(element.id, p as Partial<ElementDoc>)}
+                  />
+                )}
+                {element.type === "line" && (
+                  <LineProps
+                    el={element}
+                    onUpdate={(p) => onChange(element.id, p as Partial<ElementDoc>)}
+                  />
+                )}
+              </Tabs.Panel>
+
+              <Tabs.Panel value="position">
+                <PositionTab
+                  el={element}
+                  page={page}
+                  onUpdate={(p) => onChange(element.id, p)}
+                />
+              </Tabs.Panel>
+
+              <Tabs.Panel value="layer">
+                <LayerTab
+                  el={element}
+                  ids={ids}
+                  onUpdate={(p) => onChange(element.id, p)}
+                  onMoveLayer={onMoveLayer}
+                />
+              </Tabs.Panel>
+            </Box>
+          </ScrollArea>
+        </Tabs>
+      </>
     );
   }
 
   return (
     <Box
       style={{
-        width: 240,
+        width: 260,
         flexShrink: 0,
         borderLeft: "1px solid var(--mantine-color-gray-3)",
         background: "var(--mantine-color-gray-0)",
@@ -701,95 +985,50 @@ export function Inspector({
         height: "100%",
       }}
     >
-      {/* Header */}
-      <Box
-        px="sm"
-        py="xs"
-        style={{ borderBottom: "1px solid var(--mantine-color-gray-3)" }}
-      >
-        <Group justify="space-between" align="center">
-          <Group gap={6} align="center">
-            <TypeIcon type={element.type} />
-            <Text size="xs" fw={600}>
-              {TYPE_LABEL[element.type]}
-            </Text>
-          </Group>
-          <Group gap={4}>
-            <Tooltip label="Dupliquer">
-              <ActionIcon size="sm" variant="subtle" onClick={onDuplicate}>
-                <IconCopy size={13} />
-              </ActionIcon>
-            </Tooltip>
-            <Tooltip label="Supprimer">
-              <ActionIcon size="sm" variant="subtle" color="red" onClick={onDelete}>
-                <IconTrash size={13} />
-              </ActionIcon>
-            </Tooltip>
-          </Group>
-        </Group>
-      </Box>
-
-      {/* Tabs */}
+      {/* Top-level Tabs: Propriétés | Calques */}
       <Tabs
-        defaultValue="props"
+        defaultValue="properties"
         style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}
       >
-        <Tabs.List px="xs">
-          <Tabs.Tab value="props" fz="xs">
+        <Tabs.List px="xs" style={{ flexShrink: 0 }}>
+          <Tabs.Tab value="properties" fz="xs">
             Propriétés
           </Tabs.Tab>
-          <Tabs.Tab value="position" fz="xs">
-            Position
-          </Tabs.Tab>
-          <Tabs.Tab value="layer" fz="xs">
-            Calque
+          <Tabs.Tab value="layers" fz="xs" leftSection={<IconStack2 size={12} />}>
+            Calques
           </Tabs.Tab>
         </Tabs.List>
 
-        <ScrollArea style={{ flex: 1 }}>
-          <Box p="sm">
-            <Tabs.Panel value="props">
-              {element.type === "text" && (
-                <TextProps
-                  el={element}
-                  onUpdate={(p) => onChange(p as Partial<ElementDoc>)}
-                />
-              )}
-              {element.type === "image" && (
-                <ImageProps
-                  el={element}
-                  onUpdate={(p) => onChange(p as Partial<ElementDoc>)}
-                />
-              )}
-              {element.type === "photo" && (
-                <PhotoProps
-                  el={element}
-                  onUpdate={(p) => onChange(p as Partial<ElementDoc>)}
-                />
-              )}
-              {element.type === "rect" && (
-                <RectProps
-                  el={element}
-                  onUpdate={(p) => onChange(p as Partial<ElementDoc>)}
-                />
-              )}
-              {element.type === "line" && (
-                <LineProps
-                  el={element}
-                  onUpdate={(p) => onChange(p as Partial<ElementDoc>)}
-                />
-              )}
-            </Tabs.Panel>
+        {/* ── PROPRIÉTÉS panel ── */}
+        <Tabs.Panel
+          value="properties"
+          style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}
+        >
+          <PropertiesContent />
+        </Tabs.Panel>
 
-            <Tabs.Panel value="position">
-              <PositionTab el={element} page={page} onUpdate={onChange} />
-            </Tabs.Panel>
-
-            <Tabs.Panel value="layer">
-              <LayerTab el={element} onUpdate={onChange} onMoveLayer={onMoveLayer} />
-            </Tabs.Panel>
+        {/* ── CALQUES panel ── */}
+        <Tabs.Panel
+          value="layers"
+          style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}
+        >
+          <Box
+            px="sm"
+            py="xs"
+            style={{ borderBottom: "1px solid var(--mantine-color-gray-3)", flexShrink: 0 }}
+          >
+            <Text size="xs" fw={600} c="dimmed" tt="uppercase">
+              {page.elements.length} élément{page.elements.length !== 1 ? "s" : ""}
+            </Text>
           </Box>
-        </ScrollArea>
+          <LayersPanel
+            page={page}
+            selectedIds={selectedIds}
+            onSelect={onSelect}
+            onUpdateElement={onUpdateElement}
+            onReorderElements={onReorderElements}
+          />
+        </Tabs.Panel>
       </Tabs>
     </Box>
   );

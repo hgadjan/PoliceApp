@@ -15,8 +15,8 @@ import { snapMm } from "@/lib/template-editor/snap";
 interface EditorCanvasProps {
   page: PageDoc;
   pxPerMm: number;
-  selectedId: string | null;
-  onSelect: (id: string | null) => void;
+  selectedIds: string[];
+  onSelect: (ids: string[]) => void;
   onUpdateElement: (id: string, patch: Partial<ElementDoc>) => void;
   /** Snap-to-grid options */
   snapEnabled?: boolean;
@@ -32,6 +32,19 @@ interface Guides {
 }
 
 const EMPTY_GUIDES: Guides = { v: [], h: [] };
+
+/* ── Box-select state ── */
+
+interface BoxSelect {
+  active: boolean;
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+  additive: boolean; // shift held
+}
+
+const EMPTY_BOX: BoxSelect = { active: false, startX: 0, startY: 0, endX: 0, endY: 0, additive: false };
 
 /* ── Background ── */
 
@@ -201,7 +214,7 @@ function computeGuides(
 export function EditorCanvas({
   page,
   pxPerMm,
-  selectedId,
+  selectedIds,
   onSelect,
   onUpdateElement,
   snapEnabled = false,
@@ -211,6 +224,7 @@ export function EditorCanvas({
   const stageRef = useRef<Konva.Stage | null>(null);
   const transformerRef = useRef<Konva.Transformer | null>(null);
   const [guides, setGuides] = useState<Guides>(EMPTY_GUIDES);
+  const [box, setBox] = useState<BoxSelect>(EMPTY_BOX);
 
   const stageWidth = mmToPx(page.widthMm, pxPerMm);
   const stageHeight = mmToPx(page.heightMm, pxPerMm);
@@ -222,11 +236,17 @@ export function EditorCanvas({
     const stage = stageRef.current;
     if (!tr || !stage) return;
 
-    if (selectedId) {
-      const node = stage.findOne<Konva.Node>(`#${selectedId}`);
+    if (selectedIds.length === 0) {
+      tr.nodes([]);
+      tr.getLayer()?.batchDraw();
+      return;
+    }
+
+    if (selectedIds.length === 1) {
+      const id = selectedIds[0];
+      const node = stage.findOne<Konva.Node>(`#${id}`);
       if (node) {
-        const el = page.elements.find((e) => e.id === selectedId);
-        // Don't attach transformer to locked elements
+        const el = page.elements.find((e) => e.id === id);
         if (el?.locked) {
           tr.nodes([]);
         } else {
@@ -240,16 +260,98 @@ export function EditorCanvas({
         tr.nodes([]);
         tr.getLayer()?.batchDraw();
       }
-    } else {
-      tr.nodes([]);
-      tr.getLayer()?.batchDraw();
+      return;
     }
-  }, [selectedId, page.elements]);
 
-  /* Click on empty stage area → deselect */
+    // Multi-select: attach all non-locked nodes
+    const nodes: Konva.Node[] = [];
+    for (const id of selectedIds) {
+      const el = page.elements.find((e) => e.id === id);
+      if (el?.locked) continue;
+      const node = stage.findOne<Konva.Node>(`#${id}`);
+      if (node) nodes.push(node);
+    }
+    // For multi-select allow all anchors
+    tr.enabledAnchors([
+      "top-left", "top-center", "top-right",
+      "middle-right", "bottom-right", "bottom-center",
+      "bottom-left", "middle-left",
+    ]);
+    tr.nodes(nodes);
+    tr.getLayer()?.batchDraw();
+  }, [selectedIds, page.elements]);
+
+  /* ── Stage mouse events for box-select ── */
+
   function handleStageMouseDown(e: Konva.KonvaEventObject<MouseEvent>) {
-    if (e.target === e.target.getStage()) {
-      onSelect(null);
+    const isStage = e.target === e.target.getStage();
+    if (!isStage) return; // element was clicked, handled by element's onClick
+
+    const stage = stageRef.current;
+    if (!stage) return;
+    const pos = stage.getPointerPosition();
+    if (!pos) return;
+
+    // Start box select
+    setBox({
+      active: true,
+      startX: pos.x,
+      startY: pos.y,
+      endX: pos.x,
+      endY: pos.y,
+      additive: e.evt.shiftKey,
+    });
+  }
+
+  function handleStageMouseMove(e: Konva.KonvaEventObject<MouseEvent>) {
+    if (!box.active) return;
+    const stage = stageRef.current;
+    if (!stage) return;
+    const pos = stage.getPointerPosition();
+    if (!pos) return;
+    setBox((prev) => ({ ...prev, endX: pos.x, endY: pos.y }));
+  }
+
+  function handleStageMouseUp(e: Konva.KonvaEventObject<MouseEvent>) {
+    if (!box.active) {
+      // If click on empty stage with no box drag → clear selection
+      if (e.target === e.target.getStage()) {
+        onSelect([]);
+      }
+      return;
+    }
+
+    const { startX, startY, endX, endY, additive } = box;
+    setBox(EMPTY_BOX);
+
+    // If box is tiny (user just clicked on empty area), clear selection
+    const minBoxPx = 4;
+    if (Math.abs(endX - startX) < minBoxPx && Math.abs(endY - startY) < minBoxPx) {
+      if (!additive) onSelect([]);
+      return;
+    }
+
+    // Compute box bounds in mm
+    const boxX1 = Math.min(startX, endX) / pxPerMm;
+    const boxY1 = Math.min(startY, endY) / pxPerMm;
+    const boxX2 = Math.max(startX, endX) / pxPerMm;
+    const boxY2 = Math.max(startY, endY) / pxPerMm;
+
+    const intersected = page.elements
+      .filter((el) => el.visible !== false)
+      .filter((el) => {
+        // Simple AABB intersection (ignoring rotation for simplicity)
+        const elX2 = el.x + el.w;
+        const elY2 = el.y + el.h;
+        return el.x < boxX2 && elX2 > boxX1 && el.y < boxY2 && elY2 > boxY1;
+      })
+      .map((el) => el.id);
+
+    if (additive) {
+      const merged = Array.from(new Set([...selectedIds, ...intersected]));
+      onSelect(merged);
+    } else {
+      onSelect(intersected);
     }
   }
 
@@ -260,10 +362,27 @@ export function EditorCanvas({
   /* Build per-element callbacks */
   function makeElementHandlers(el: ElementDoc) {
     return {
-      onSelect: () => onSelect(el.id),
+      onSelect: (shiftKey: boolean) => {
+        if (shiftKey) {
+          // Toggle
+          if (selectedIds.includes(el.id)) {
+            onSelect(selectedIds.filter((x) => x !== el.id));
+          } else {
+            onSelect([...selectedIds, el.id]);
+          }
+        } else {
+          // If already in selection (multi), keep multi (don't reduce to 1)
+          if (selectedIds.includes(el.id) && selectedIds.length > 1) {
+            // keep as is — user may want to drag the group
+            return;
+          }
+          onSelect([el.id]);
+        }
+      },
 
       onDragMove: (e: Konva.KonvaEventObject<DragEvent>) => {
-        // Compute live alignment guides
+        // Compute live alignment guides (only for single-selection)
+        if (selectedIds.length !== 1) return;
         const node = e.target;
         const xMm = node.x() / pxPerMm;
         const yMm = node.y() / pxPerMm;
@@ -280,7 +399,6 @@ export function EditorCanvas({
         if (snapEnabled) {
           xMm = snapMm(xMm, gridStepMm);
           yMm = snapMm(yMm, gridStepMm);
-          // Sync node position to snapped value
           node.x(mmToPx(xMm, pxPerMm));
           node.y(mmToPx(yMm, pxPerMm));
         }
@@ -291,7 +409,6 @@ export function EditorCanvas({
         const node = e.target;
         const scaleX = node.scaleX();
         const scaleY = node.scaleY();
-        // Commit scaled dimensions; reset scale to 1 on the node
         let newW = (node.width() * scaleX) / pxPerMm;
         let newH = (node.height() * scaleY) / pxPerMm;
         let xMm = node.x() / pxPerMm;
@@ -310,7 +427,6 @@ export function EditorCanvas({
           w: newW,
           rotation: node.rotation(),
         };
-        // Don't update height for lines (h is always 0)
         if (el.type !== "line") {
           patch.h = newH;
         }
@@ -319,12 +435,24 @@ export function EditorCanvas({
     };
   }
 
+  // Compute box-select rectangle
+  const boxRect = box.active
+    ? {
+        x: Math.min(box.startX, box.endX),
+        y: Math.min(box.startY, box.endY),
+        width: Math.abs(box.endX - box.startX),
+        height: Math.abs(box.endY - box.startY),
+      }
+    : null;
+
   return (
     <Stage
       ref={stageRef}
       width={stageWidth}
       height={stageHeight}
       onMouseDown={handleStageMouseDown}
+      onMouseMove={handleStageMouseMove}
+      onMouseUp={handleStageMouseUp}
     >
       {/* Layer 1: background */}
       <Layer listening={false}>
@@ -363,7 +491,7 @@ export function EditorCanvas({
               el={el}
               pxPerMm={pxPerMm}
               draggable={!el.locked}
-              isSelected={el.id === selectedId}
+              isSelected={selectedIds.includes(el.id)}
               onSelect={handlers.onSelect}
               onDragMove={handlers.onDragMove}
               onDragEnd={handlers.onDragEnd}
@@ -408,6 +536,23 @@ export function EditorCanvas({
               listening={false}
             />
           ))}
+        </Layer>
+      )}
+
+      {/* Layer 5: box-select rectangle overlay */}
+      {boxRect && (
+        <Layer listening={false}>
+          <Rect
+            x={boxRect.x}
+            y={boxRect.y}
+            width={boxRect.width}
+            height={boxRect.height}
+            fill="rgba(59, 130, 246, 0.1)"
+            stroke="#3b82f6"
+            strokeWidth={1}
+            dash={[4, 3]}
+            listening={false}
+          />
         </Layer>
       )}
     </Stage>

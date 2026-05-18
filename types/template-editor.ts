@@ -20,6 +20,7 @@ export type ElementDoc =
 interface BaseElement {
   id: string;
   type: ElementDoc["type"];
+  name?: string;     // user-facing label shown in the layer panel
   x: number;        // mm
   y: number;        // mm
   w: number;        // mm

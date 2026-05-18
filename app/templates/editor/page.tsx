@@ -355,7 +355,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
   const [docReady, setDocReady] = useState(false);
 
   const [currentPageId, setCurrentPageId] = useState<string>("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [noJson, setNoJson] = useState(false);
   const [saveModalOpen, { open: openSaveModal, close: closeSaveModal }] = useDisclosure();
   const [isSaving, setIsSaving] = useState(false);
@@ -411,9 +411,16 @@ function EditorInner({ templateId }: { templateId: number | null }) {
 
   // ── Derived state ──
   const currentPage = doc?.pages.find((p) => p.id === currentPageId) ?? doc?.pages[0] ?? null;
-  const selectedElement = selectedId && currentPage
-    ? currentPage.elements.find((e) => e.id === selectedId) ?? null
+  // Single-selected element (for inspector single-prop editing)
+  const singleSelectedElement = selectedIds.length === 1 && currentPage
+    ? currentPage.elements.find((e) => e.id === selectedIds[0]) ?? null
     : null;
+  // All selected elements (for inspector)
+  const selectedElements = currentPage
+    ? currentPage.elements.filter((e) => selectedIds.includes(e.id))
+    : [];
+  // Convenience — used in a few places expecting a single element
+  const selectedElement = singleSelectedElement;
 
   // ── Page mutations ──
   const updatePage = useCallback((pageId: string, patch: Partial<PageDoc>) => {
@@ -437,7 +444,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
       const pages = [...prev.pages, newPage];
       setTimeout(() => {
         setCurrentPageId(newPage.id);
-        setSelectedId(null);
+        setSelectedIds([]);
       }, 0);
       return { ...prev, pages };
     });
@@ -449,7 +456,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
       const pages = prev.pages.filter((p) => p.id !== pageId);
       if (pageId === currentPageId) {
         setCurrentPageId(pages[0]?.id ?? "");
-        setSelectedId(null);
+        setSelectedIds([]);
       }
       return { ...prev, pages };
     });
@@ -472,48 +479,69 @@ function EditorInner({ templateId }: { templateId: number | null }) {
   }, [setDoc]);
 
   const addElement = useCallback((el: ElementDoc) => {
-    setDoc((prev) => ({
-      ...prev,
-      pages: prev.pages.map((p) =>
-        p.id !== currentPageId_ref.current ? p : { ...p, elements: [...p.elements, el] }
-      ),
-    }));
-    setSelectedId(el.id);
+    setDoc((prev) => {
+      const page = prev.pages.find((p) => p.id === currentPageId_ref.current);
+      const maxZ = page ? Math.max(0, ...page.elements.map((e) => e.zIndex ?? 0)) : 0;
+      const elWithZ: ElementDoc = { ...el, zIndex: maxZ + 1 };
+      return {
+        ...prev,
+        pages: prev.pages.map((p) =>
+          p.id !== currentPageId_ref.current ? p : { ...p, elements: [...p.elements, elWithZ] }
+        ),
+      };
+    });
+    setSelectedIds([el.id]);
   }, [setDoc]);
 
-  const deleteSelected = useCallback(() => {
-    if (!selectedId) return;
-    const sid = selectedId;
+  const deleteSelected = useCallback((idsToDelete?: string[]) => {
+    const ids = idsToDelete ?? selectedIds;
+    if (ids.length === 0) return;
     setDoc((prev) => ({
       ...prev,
       pages: prev.pages.map((p) =>
         p.id !== currentPageId_ref.current ? p : {
           ...p,
-          elements: p.elements.filter((el) => el.id !== sid),
+          elements: p.elements.filter((el) => !ids.includes(el.id)),
         }
       ),
     }));
-    setSelectedId(null);
-  }, [selectedId, setDoc]);
+    setSelectedIds([]);
+  }, [selectedIds, setDoc]);
 
-  const duplicateSelected = useCallback(() => {
-    if (!selectedElement) return;
-    const copy = {
-      ...selectedElement,
-      id: newElementId(),
-      x: selectedElement.x + 2,
-      y: selectedElement.y + 2,
-    } as ElementDoc;
-    addElement(copy);
-  }, [selectedElement, addElement]);
+  const duplicateSelected = useCallback((idsOverride?: string[]) => {
+    const ids = idsOverride ?? selectedIds;
+    if (ids.length === 0) return;
+    const newIds: string[] = [];
+    setDoc((prev) => {
+      const page = prev.pages.find((p) => p.id === currentPageId_ref.current);
+      if (!page) return prev;
+      const maxZ = Math.max(0, ...page.elements.map((e) => e.zIndex ?? 0));
+      const toDuplicate = page.elements.filter((e) => ids.includes(e.id));
+      const copies = toDuplicate.map((el, i) => {
+        const nid = newElementId();
+        newIds.push(nid);
+        return { ...el, id: nid, x: el.x + 2, y: el.y + 2, zIndex: maxZ + i + 1 } as ElementDoc;
+      });
+      return {
+        ...prev,
+        pages: prev.pages.map((p) =>
+          p.id !== currentPageId_ref.current ? p : { ...p, elements: [...p.elements, ...copies] }
+        ),
+      };
+    });
+    // Select the new copies after state update
+    setTimeout(() => setSelectedIds(newIds), 0);
+  }, [selectedIds, setDoc]);
 
-  const moveLayer = useCallback((direction: "up" | "down" | "top" | "bottom") => {
-    if (!selectedElement) return;
+  const moveLayer = useCallback((ids: string[], direction: "up" | "down" | "top" | "bottom") => {
+    if (ids.length === 0) return;
     setDoc((prev) => ({
       ...prev,
       pages: prev.pages.map((p) => {
         if (p.id !== currentPageId_ref.current) return p;
-        const idx = p.elements.findIndex((e) => e.id === selectedElement.id);
+        // Move the first id (for multi, move all as group — simplified: move first)
+        const id = ids[0];
+        const idx = p.elements.findIndex((e) => e.id === id);
         if (idx === -1) return p;
         const arr = [...p.elements];
         const [item] = arr.splice(idx, 1);
@@ -524,7 +552,102 @@ function EditorInner({ templateId }: { templateId: number | null }) {
         return { ...p, elements: arr };
       }),
     }));
-  }, [selectedElement, setDoc]);
+  }, [setDoc]);
+
+  // Reorder elements (from LayersPanel drag reorder via up/down buttons)
+  const reorderElements = useCallback((newOrder: ElementDoc[]) => {
+    setDoc((prev) => ({
+      ...prev,
+      pages: prev.pages.map((p) =>
+        p.id !== currentPageId_ref.current ? p : { ...p, elements: newOrder }
+      ),
+    }));
+  }, [setDoc]);
+
+  // Align selected elements relative to each other (bounding box)
+  const alignSelected = useCallback((axis: "left" | "centerH" | "right" | "top" | "centerV" | "bottom") => {
+    if (selectedIds.length < 2) return;
+    setDoc((prev) => {
+      const page = prev.pages.find((p) => p.id === currentPageId_ref.current);
+      if (!page) return prev;
+      const sel = page.elements.filter((e) => selectedIds.includes(e.id));
+      if (sel.length < 2) return prev;
+
+      const minX = Math.min(...sel.map((e) => e.x));
+      const maxX = Math.max(...sel.map((e) => e.x + e.w));
+      const minY = Math.min(...sel.map((e) => e.y));
+      const maxY = Math.max(...sel.map((e) => e.y + e.h));
+      const centerX = (minX + maxX) / 2;
+      const centerY = (minY + maxY) / 2;
+
+      const updatedElements = page.elements.map((el) => {
+        if (!selectedIds.includes(el.id)) return el;
+        switch (axis) {
+          case "left":    return { ...el, x: minX };
+          case "centerH": return { ...el, x: centerX - el.w / 2 };
+          case "right":   return { ...el, x: maxX - el.w };
+          case "top":     return { ...el, y: minY };
+          case "centerV": return { ...el, y: centerY - el.h / 2 };
+          case "bottom":  return { ...el, y: maxY - el.h };
+          default:        return el;
+        }
+      }) as ElementDoc[];
+
+      return {
+        ...prev,
+        pages: prev.pages.map((p) =>
+          p.id !== currentPageId_ref.current ? p : { ...p, elements: updatedElements }
+        ),
+      };
+    });
+  }, [selectedIds, setDoc]);
+
+  // Distribute selected elements evenly
+  const distributeSelected = useCallback((axis: "horizontal" | "vertical") => {
+    if (selectedIds.length < 3) return;
+    setDoc((prev) => {
+      const page = prev.pages.find((p) => p.id === currentPageId_ref.current);
+      if (!page) return prev;
+      const sel = page.elements.filter((e) => selectedIds.includes(e.id));
+      if (sel.length < 3) return prev;
+
+      if (axis === "horizontal") {
+        const sorted = [...sel].sort((a, b) => a.x - b.x);
+        const totalGap = sorted[sorted.length - 1].x - sorted[0].x - sorted.slice(1, -1).reduce((s, e) => s + e.w, 0);
+        const step = totalGap / (sorted.length - 1);
+        let cursor = sorted[0].x + sorted[0].w;
+        const positions = new Map<string, number>();
+        positions.set(sorted[0].id, sorted[0].x);
+        for (let i = 1; i < sorted.length - 1; i++) {
+          positions.set(sorted[i].id, cursor + step - sorted[i].w / 2);
+          cursor += step + sorted[i].w;
+        }
+        positions.set(sorted[sorted.length - 1].id, sorted[sorted.length - 1].x);
+        const updated = page.elements.map((el) => {
+          const newX = positions.get(el.id);
+          return newX !== undefined ? { ...el, x: newX } as ElementDoc : el;
+        });
+        return { ...prev, pages: prev.pages.map((p) => p.id !== currentPageId_ref.current ? p : { ...p, elements: updated }) };
+      } else {
+        const sorted = [...sel].sort((a, b) => a.y - b.y);
+        const totalGap = sorted[sorted.length - 1].y - sorted[0].y - sorted.slice(1, -1).reduce((s, e) => s + e.h, 0);
+        const step = totalGap / (sorted.length - 1);
+        let cursor = sorted[0].y + sorted[0].h;
+        const positions = new Map<string, number>();
+        positions.set(sorted[0].id, sorted[0].y);
+        for (let i = 1; i < sorted.length - 1; i++) {
+          positions.set(sorted[i].id, cursor + step - sorted[i].h / 2);
+          cursor += step + sorted[i].h;
+        }
+        positions.set(sorted[sorted.length - 1].id, sorted[sorted.length - 1].y);
+        const updated = page.elements.map((el) => {
+          const newY = positions.get(el.id);
+          return newY !== undefined ? { ...el, y: newY } as ElementDoc : el;
+        });
+        return { ...prev, pages: prev.pages.map((p) => p.id !== currentPageId_ref.current ? p : { ...p, elements: updated }) };
+      }
+    });
+  }, [selectedIds, setDoc]);
 
   const insertVariable = useCallback((varKey: string) => {
     const placeholder = `{{${varKey}}}`;
@@ -576,14 +699,14 @@ function EditorInner({ templateId }: { templateId: number | null }) {
 
       // Escape → deselect
       if (e.key === "Escape" && !isInputFocused(e)) {
-        setSelectedId(null);
+        setSelectedIds([]);
         return;
       }
 
       // Arrow key nudge (skip if input focused)
       if (!ctrl && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) && !isInputFocused(e)) {
         e.preventDefault();
-        if (!selectedId) return;
+        if (selectedIds.length === 0) return;
         const step = e.shiftKey ? 5 : (gridSettings.snapEnabled ? gridSettings.gridStepMm : 0.5);
         const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
         const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
@@ -593,7 +716,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
             p.id !== currentPageId_ref.current ? p : {
               ...p,
               elements: p.elements.map((el) => {
-                if (el.id !== selectedId) return el;
+                if (!selectedIds.includes(el.id)) return el;
                 let newX = el.x + dx;
                 let newY = el.y + dy;
                 if (gridSettings.snapEnabled) {
@@ -659,7 +782,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [deleteSelected, duplicateSelected, undo, redo, selectedId, setDoc]);
+  }, [deleteSelected, duplicateSelected, undo, redo, selectedIds, setDoc]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Save ──
   const doSave = useCallback(async (nomOverride?: string) => {
@@ -727,7 +850,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
     }
   }, [doc, currentPage]);
 
-  const hasTextSelected = selectedElement?.type === "text";
+  const hasTextSelected = singleSelectedElement?.type === "text";
   const pxPerMm = BASE_PX_PER_MM * zoom;
 
   if (isLoading || !doc || !currentPage) {
@@ -841,7 +964,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
             onChange={(v) => {
               if (v) {
                 setCurrentPageId(v);
-                setSelectedId(null);
+                setSelectedIds([]);
               }
             }}
             style={{ flex: 1 }}
@@ -920,8 +1043,8 @@ function EditorInner({ templateId }: { templateId: number | null }) {
                 key={currentPage.id}
                 page={currentPage}
                 pxPerMm={pxPerMm}
-                selectedId={selectedId}
-                onSelect={setSelectedId}
+                selectedIds={selectedIds}
+                onSelect={setSelectedIds}
                 onUpdateElement={updateElement}
                 snapEnabled={gridSettings.snapEnabled}
                 gridStepMm={gridSettings.gridStepMm}
@@ -930,22 +1053,21 @@ function EditorInner({ templateId }: { templateId: number | null }) {
             </Paper>
           </Box>
 
-          {/* Right: Inspector or Page Properties */}
-          {selectedElement ? (
-            <Inspector
-              element={selectedElement}
-              page={currentPage}
-              onChange={(patch) => selectedId && updateElement(selectedId, patch)}
-              onDelete={deleteSelected}
-              onDuplicate={duplicateSelected}
-              onMoveLayer={moveLayer}
-            />
-          ) : (
-            <PageProperties
-              page={currentPage}
-              onUpdatePage={(patch) => updatePage(currentPage.id, patch)}
-            />
-          )}
+          {/* Right: Inspector (always shown — has Propriétés + Calques tabs) */}
+          <Inspector
+            elements={selectedElements}
+            page={currentPage}
+            selectedIds={selectedIds}
+            onSelect={setSelectedIds}
+            onChange={(id, patch) => updateElement(id, patch)}
+            onDelete={(ids) => deleteSelected(ids)}
+            onDuplicate={(ids) => duplicateSelected(ids)}
+            onMoveLayer={moveLayer}
+            onAlign={alignSelected}
+            onDistribute={distributeSelected}
+            onUpdateElement={updateElement}
+            onReorderElements={reorderElements}
+          />
         </Box>
       </Box>
 

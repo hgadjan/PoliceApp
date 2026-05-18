@@ -23,7 +23,8 @@ export interface ElementRenderProps {
   pxPerMm: number;
   draggable: boolean;
   isSelected: boolean;
-  onSelect: () => void;
+  /** Called with shiftKey flag for multi-select support */
+  onSelect: (shiftKey: boolean) => void;
   onDragMove?: (e: Konva.KonvaEventObject<DragEvent>) => void;
   onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => void;
   onTransformEnd: (e: Konva.KonvaEventObject<Event>) => void;
@@ -105,8 +106,8 @@ export function RenderText({
       lineHeight={el.lineHeight ?? 1.2}
       wrap="word"
       draggable={draggable}
-      onClick={onSelect}
-      onTap={onSelect}
+      onClick={(e) => onSelect(e.evt.shiftKey)}
+      onTap={() => onSelect(false)}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}
       onTransformEnd={onTransformEnd}
@@ -152,8 +153,8 @@ export function RenderImageElement({
         rotation={el.rotation}
         fill="#cbd5e1"
         draggable={draggable}
-        onClick={onSelect}
-        onTap={onSelect}
+        onClick={(e) => onSelect(e.evt.shiftKey)}
+        onTap={() => onSelect(false)}
         onDragMove={onDragMove}
         onDragEnd={onDragEnd}
         onTransformEnd={onTransformEnd}
@@ -175,8 +176,8 @@ export function RenderImageElement({
       rotation={el.rotation}
       image={img}
       draggable={draggable}
-      onClick={onSelect}
-      onTap={onSelect}
+      onClick={(e) => onSelect(e.evt.shiftKey)}
+      onTap={() => onSelect(false)}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}
       onTransformEnd={onTransformEnd}
@@ -232,8 +233,8 @@ export function RenderPhotoPlaceholder({
             : 0
         }
         draggable={draggable}
-        onClick={onSelect}
-        onTap={onSelect}
+        onClick={(e) => onSelect(e.evt.shiftKey)}
+        onTap={() => onSelect(false)}
         onDragMove={onDragMove}
         onDragEnd={onDragEnd}
         onTransformEnd={onTransformEnd}
@@ -293,8 +294,8 @@ export function RenderRect({
       }
       cornerRadius={el.cornerRadiusMm ? mmToPx(el.cornerRadiusMm, pxPerMm) : 0}
       draggable={draggable}
-      onClick={onSelect}
-      onTap={onSelect}
+      onClick={(e) => onSelect(e.evt.shiftKey)}
+      onTap={() => onSelect(false)}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}
       onTransformEnd={onTransformEnd}
@@ -334,8 +335,8 @@ export function RenderLine({
       strokeWidth={mmToPx(el.strokeWidthMm, pxPerMm)}
       hitStrokeWidth={12}
       draggable={draggable}
-      onClick={onSelect}
-      onTap={onSelect}
+      onClick={(e) => onSelect(e.evt.shiftKey)}
+      onTap={() => onSelect(false)}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}
       onTransformEnd={onTransformEnd}
