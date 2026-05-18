@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { TemplatesTable } from "@/components/templates/templates-table";
 import { TemplateImportModal } from "@/components/templates/template-import-modal";
 import { TemplateEditModal } from "@/components/templates/template-edit-modal";
+import { TemplateAssetsSection } from "@/components/templates/template-assets-section";
 import { useTemplates, useUpdateTemplate, useDeleteTemplate } from "@/hooks/use-templates";
 import type { Template } from "@/types/template";
 
@@ -58,6 +59,8 @@ export default function TemplatesPage() {
           />
         )}
       </Paper>
+
+      <TemplateAssetsSection />
 
       <TemplateImportModal opened={importOpened} onClose={closeImport} />
       <TemplateEditModal template={editTarget} opened={editTarget !== null} onClose={() => setEditTarget(null)} />
