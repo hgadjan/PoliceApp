@@ -24,6 +24,7 @@ export interface ElementRenderProps {
   draggable: boolean;
   isSelected: boolean;
   onSelect: () => void;
+  onDragMove?: (e: Konva.KonvaEventObject<DragEvent>) => void;
   onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => void;
   onTransformEnd: (e: Konva.KonvaEventObject<Event>) => void;
   /** page bounds in px for dragBoundFunc */
@@ -58,6 +59,7 @@ export function RenderText({
   draggable,
   isSelected,
   onSelect,
+  onDragMove,
   onDragEnd,
   onTransformEnd,
   pageWidth,
@@ -105,6 +107,7 @@ export function RenderText({
       draggable={draggable}
       onClick={onSelect}
       onTap={onSelect}
+      onDragMove={onDragMove}
       onDragEnd={onDragEnd}
       onTransformEnd={onTransformEnd}
       dragBoundFunc={makeDragBound(nodeRef, pageWidth, pageHeight)}
@@ -122,6 +125,7 @@ export function RenderImageElement({
   draggable,
   isSelected,
   onSelect,
+  onDragMove,
   onDragEnd,
   onTransformEnd,
   pageWidth,
@@ -150,6 +154,7 @@ export function RenderImageElement({
         draggable={draggable}
         onClick={onSelect}
         onTap={onSelect}
+        onDragMove={onDragMove}
         onDragEnd={onDragEnd}
         onTransformEnd={onTransformEnd}
         dragBoundFunc={makeDragBound(nodeRef, pageWidth, pageHeight)}
@@ -172,6 +177,7 @@ export function RenderImageElement({
       draggable={draggable}
       onClick={onSelect}
       onTap={onSelect}
+      onDragMove={onDragMove}
       onDragEnd={onDragEnd}
       onTransformEnd={onTransformEnd}
       dragBoundFunc={makeDragBound(nodeRef, pageWidth, pageHeight)}
@@ -189,6 +195,7 @@ export function RenderPhotoPlaceholder({
   draggable,
   isSelected,
   onSelect,
+  onDragMove,
   onDragEnd,
   onTransformEnd,
   pageWidth,
@@ -227,6 +234,7 @@ export function RenderPhotoPlaceholder({
         draggable={draggable}
         onClick={onSelect}
         onTap={onSelect}
+        onDragMove={onDragMove}
         onDragEnd={onDragEnd}
         onTransformEnd={onTransformEnd}
         dragBoundFunc={makeDragBound(nodeRef, pageWidth, pageHeight)}
@@ -257,6 +265,7 @@ export function RenderRect({
   draggable,
   isSelected,
   onSelect,
+  onDragMove,
   onDragEnd,
   onTransformEnd,
   pageWidth,
@@ -286,6 +295,7 @@ export function RenderRect({
       draggable={draggable}
       onClick={onSelect}
       onTap={onSelect}
+      onDragMove={onDragMove}
       onDragEnd={onDragEnd}
       onTransformEnd={onTransformEnd}
       dragBoundFunc={makeDragBound(nodeRef, pageWidth, pageHeight)}
@@ -301,6 +311,7 @@ export function RenderLine({
   draggable,
   isSelected,
   onSelect,
+  onDragMove,
   onDragEnd,
   onTransformEnd,
   pageWidth,
@@ -325,6 +336,7 @@ export function RenderLine({
       draggable={draggable}
       onClick={onSelect}
       onTap={onSelect}
+      onDragMove={onDragMove}
       onDragEnd={onDragEnd}
       onTransformEnd={onTransformEnd}
       dragBoundFunc={makeDragBound(nodeRef, pageWidth, pageHeight)}
@@ -340,6 +352,7 @@ export function RenderElement({
   draggable,
   isSelected,
   onSelect,
+  onDragMove,
   onDragEnd,
   onTransformEnd,
   pageWidth,
@@ -352,6 +365,7 @@ export function RenderElement({
     draggable,
     isSelected,
     onSelect,
+    onDragMove,
     onDragEnd,
     onTransformEnd,
     pageWidth,
