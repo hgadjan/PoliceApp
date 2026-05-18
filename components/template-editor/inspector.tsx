@@ -72,6 +72,8 @@ export interface InspectorProps {
   onDistribute: (axis: "horizontal" | "vertical") => void;
   onUpdateElement: (id: string, patch: Partial<ElementDoc>) => void;
   onReorderElements: (newOrder: ElementDoc[]) => void;
+  /** When true, show a notice that edits won't affect the preview */
+  previewMode?: boolean;
 }
 
 /* ── Asset Picker Modal ── */
@@ -816,6 +818,7 @@ export function Inspector({
   onDistribute,
   onUpdateElement,
   onReorderElements,
+  previewMode = false,
 }: InspectorProps) {
   const singleElement = elements.length === 1 ? elements[0] : null;
 
@@ -985,6 +988,23 @@ export function Inspector({
         height: "100%",
       }}
     >
+      {/* Preview mode notice */}
+      {previewMode && (
+        <Box
+          px="sm"
+          py={6}
+          style={{
+            background: "var(--mantine-color-blue-0)",
+            borderBottom: "1px solid var(--mantine-color-blue-2)",
+            flexShrink: 0,
+          }}
+        >
+          <Text size="xs" c="blue.7">
+            Aperçu actif — les modifications ne s&apos;appliquent pas tant que le mode Édition est inactif.
+          </Text>
+        </Box>
+      )}
+
       {/* Top-level Tabs: Propriétés | Calques */}
       <Tabs
         defaultValue="properties"

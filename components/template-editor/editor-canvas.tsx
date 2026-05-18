@@ -22,6 +22,10 @@ interface EditorCanvasProps {
   snapEnabled?: boolean;
   gridStepMm?: number;
   gridVisible?: boolean;
+  /** When non-null, preview mode: substitute vars in text / show real photo */
+  previewVars?: Record<string, string> | null;
+  /** When true, elements are not draggable/transformable */
+  previewMode?: boolean;
 }
 
 /* ── Guide lines state ── */
@@ -220,6 +224,8 @@ export function EditorCanvas({
   snapEnabled = false,
   gridStepMm = 1,
   gridVisible = false,
+  previewVars = null,
+  previewMode = false,
 }: EditorCanvasProps) {
   const stageRef = useRef<Konva.Stage | null>(null);
   const transformerRef = useRef<Konva.Transformer | null>(null);
@@ -490,7 +496,7 @@ export function EditorCanvas({
               key={el.id}
               el={el}
               pxPerMm={pxPerMm}
-              draggable={!el.locked}
+              draggable={!el.locked && !previewMode}
               isSelected={selectedIds.includes(el.id)}
               onSelect={handlers.onSelect}
               onDragMove={handlers.onDragMove}
@@ -498,12 +504,13 @@ export function EditorCanvas({
               onTransformEnd={handlers.onTransformEnd}
               pageWidth={stageWidth}
               pageHeight={stageHeight}
+              previewVars={previewVars}
             />
           );
         })}
         <Transformer
           ref={transformerRef}
-          rotateEnabled={true}
+          rotateEnabled={!previewMode}
           borderStroke="#3b82f6"
           borderStrokeWidth={1.5}
           anchorStroke="#3b82f6"

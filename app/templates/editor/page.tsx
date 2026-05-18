@@ -23,6 +23,9 @@ import {
   Popover,
   Switch,
   Divider,
+  SegmentedControl,
+  Select,
+  Badge,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
@@ -51,6 +54,9 @@ import { useTemplate, useCreateTemplate, useUpdateTemplate, useTemplateAssets } 
 import { templatesApi } from "@/lib/api/templates";
 import { generateCardPdf, downloadPdf } from "@/lib/card-pdf-generator";
 import { useHistory } from "@/lib/template-editor/use-history";
+import { useAgents } from "@/hooks/use-agents";
+import { buildTemplateVars } from "@/lib/template-engine";
+import type { TemplateVars } from "@/lib/template-engine";
 
 const EditorCanvas = dynamic(
   () => import("@/components/template-editor/editor-canvas").then((m) => m.EditorCanvas),
@@ -366,6 +372,56 @@ function EditorInner({ templateId }: { templateId: number | null }) {
     gridStepMm: 1,
     gridVisible: true,
   });
+
+  // ── Preview mode ──
+  const [previewMode, setPreviewMode] = useState<"edit" | "preview">(() => {
+    if (typeof window !== "undefined") {
+      return (localStorage.getItem("editor.previewMode") as "edit" | "preview") ?? "edit";
+    }
+    return "edit";
+  });
+  const [previewAgentId, setPreviewAgentId] = useState<number | null>(() => {
+    if (typeof window !== "undefined") {
+      const v = localStorage.getItem("editor.previewAgentId");
+      return v ? parseInt(v, 10) : null;
+    }
+    return null;
+  });
+
+  const { data: agentsList } = useAgents({ page: 1, page_size: 25 });
+  const agentItems = (agentsList?.items ?? []).map((a) => ({
+    value: String(a.id),
+    label: `${a.matricule} — ${a.nom} ${a.prenom}`,
+  }));
+
+  // Default to first agent when list loads and none selected
+  useEffect(() => {
+    if (previewMode === "preview" && previewAgentId == null && agentsList?.items?.length) {
+      setPreviewAgentId(agentsList.items[0].id);
+    }
+  }, [previewMode, previewAgentId, agentsList]);
+
+  const previewAgent = agentsList?.items?.find((a) => a.id === previewAgentId) ?? null;
+  const previewVars: Record<string, string> | null =
+    previewMode === "preview" && previewAgent != null
+      ? (buildTemplateVars(previewAgent, undefined, undefined, { lieu_emission: "Niamey" }) as unknown as Record<string, string>)
+      : null;
+
+  const handlePreviewModeChange = (val: string) => {
+    const mode = val as "edit" | "preview";
+    setPreviewMode(mode);
+    localStorage.setItem("editor.previewMode", mode);
+    if (mode === "preview" && previewAgentId == null && agentsList?.items?.length) {
+      setPreviewAgentId(agentsList.items[0].id);
+    }
+  };
+
+  const handlePreviewAgentChange = (val: string | null) => {
+    const id = val ? parseInt(val, 10) : null;
+    setPreviewAgentId(id);
+    if (id != null) localStorage.setItem("editor.previewAgentId", String(id));
+    else localStorage.removeItem("editor.previewAgentId");
+  };
 
   const doc = docReady ? rawDoc : null;
 
@@ -905,12 +961,40 @@ function EditorInner({ templateId }: { templateId: number | null }) {
         description="Cliquer pour sélectionner · Glisser pour déplacer · Poignées pour redimensionner / tourner"
         actions={
           <Group gap="sm">
+            {/* Preview mode toggle */}
+            <SegmentedControl
+              size="xs"
+              value={previewMode}
+              onChange={handlePreviewModeChange}
+              data={[
+                { label: "Édition", value: "edit" },
+                { label: "Aperçu données", value: "preview" },
+              ]}
+            />
+
+            {/* Agent selector (only in preview mode) */}
+            {previewMode === "preview" && (
+              agentItems.length === 0 ? (
+                <Text size="xs" c="dimmed">Aucun agent disponible</Text>
+              ) : (
+                <Select
+                  size="xs"
+                  placeholder="Choisir un agent…"
+                  searchable
+                  data={agentItems}
+                  value={previewAgentId != null ? String(previewAgentId) : null}
+                  onChange={handlePreviewAgentChange}
+                  style={{ minWidth: 220 }}
+                />
+              )
+            )}
+
             {/* Undo / Redo */}
             <Group gap="xs">
               <Tooltip label="Annuler (Ctrl Z)">
                 <ActionIcon
                   variant="default"
-                  disabled={!canUndo}
+                  disabled={!canUndo || previewMode === "preview"}
                   onClick={undo}
                   size="md"
                 >
@@ -920,7 +1004,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
               <Tooltip label="Rétablir (Ctrl Shift Z)">
                 <ActionIcon
                   variant="default"
-                  disabled={!canRedo}
+                  disabled={!canRedo || previewMode === "preview"}
                   onClick={redo}
                   size="md"
                 >
@@ -1067,27 +1151,39 @@ function EditorInner({ templateId }: { templateId: number | null }) {
               background: "#e2e8f0",
             }}
           >
-            <Paper
-              shadow="xl"
-              radius="sm"
-              style={{
-                display: "inline-block",
-                overflow: "hidden",
-                boxShadow: "0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.12)",
-              }}
-            >
-              <EditorCanvas
-                key={currentPage.id}
-                page={currentPage}
-                pxPerMm={pxPerMm}
-                selectedIds={selectedIds}
-                onSelect={setSelectedIds}
-                onUpdateElement={updateElement}
-                snapEnabled={gridSettings.snapEnabled}
-                gridStepMm={gridSettings.gridStepMm}
-                gridVisible={gridSettings.gridVisible}
-              />
-            </Paper>
+            <Box style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+              {/* Preview badge */}
+              {previewMode === "preview" && (
+                <Badge color="blue" variant="light" size="sm">
+                  Aperçu : {previewAgent ? `${previewAgent.nom} ${previewAgent.prenom}` : "aucun agent"}
+                </Badge>
+              )}
+              <Paper
+                shadow="xl"
+                radius="sm"
+                style={{
+                  display: "inline-block",
+                  overflow: "hidden",
+                  boxShadow: previewMode === "preview"
+                    ? "0 0 0 2px var(--mantine-color-blue-5), 0 8px 32px rgba(0,0,0,0.18)"
+                    : "0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.12)",
+                }}
+              >
+                <EditorCanvas
+                  key={currentPage.id}
+                  page={currentPage}
+                  pxPerMm={pxPerMm}
+                  selectedIds={selectedIds}
+                  onSelect={setSelectedIds}
+                  onUpdateElement={updateElement}
+                  snapEnabled={gridSettings.snapEnabled}
+                  gridStepMm={gridSettings.gridStepMm}
+                  gridVisible={gridSettings.gridVisible}
+                  previewVars={previewVars}
+                  previewMode={previewMode === "preview"}
+                />
+              </Paper>
+            </Box>
           </Box>
 
           {/* Right: Inspector (always shown — has Propriétés + Calques tabs) */}
@@ -1104,6 +1200,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
             onDistribute={distributeSelected}
             onUpdateElement={updateElement}
             onReorderElements={reorderElements}
+            previewMode={previewMode === "preview"}
           />
         </Box>
       </Box>
