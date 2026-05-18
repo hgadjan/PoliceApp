@@ -1,0 +1,378 @@
+"use client";
+
+/**
+ * Per-element Konva renderers used by EditorCanvas.
+ * Each renderer accepts interactive props (id, draggable, event handlers).
+ */
+
+import { Rect, Text, Image as KonvaImage, Line } from "react-konva";
+import useImage from "use-image";
+import type {
+  TextElement,
+  ImageElement,
+  PhotoPlaceholder,
+  RectElement,
+  LineElement,
+  ElementDoc,
+} from "@/types/template-editor";
+import { mmToPx, ptToPx } from "@/lib/template-editor/coords";
+import { templatesApi } from "@/lib/api/templates";
+import type Konva from "konva";
+
+export interface ElementRenderProps {
+  pxPerMm: number;
+  draggable: boolean;
+  isSelected: boolean;
+  onSelect: () => void;
+  onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => void;
+  onTransformEnd: (e: Konva.KonvaEventObject<Event>) => void;
+  /** page bounds in px for dragBoundFunc */
+  pageWidth: number;
+  pageHeight: number;
+}
+
+/* ── helpers ── */
+
+function makeDragBound(
+  nodeRef: React.RefObject<Konva.Node | null>,
+  pageWidth: number,
+  pageHeight: number
+) {
+  return function (pos: { x: number; y: number }) {
+    const node = nodeRef.current;
+    if (!node) return pos;
+    const w = node.width() * node.scaleX();
+    const h = node.height() * node.scaleY();
+    return {
+      x: Math.max(0, Math.min(pos.x, pageWidth - w)),
+      y: Math.max(0, Math.min(pos.y, pageHeight - h)),
+    };
+  };
+}
+
+/* ── Text ── */
+
+export function RenderText({
+  el,
+  pxPerMm,
+  draggable,
+  isSelected,
+  onSelect,
+  onDragEnd,
+  onTransformEnd,
+  pageWidth,
+  pageHeight,
+}: { el: TextElement } & ElementRenderProps) {
+  const nodeRef = React.useRef<Konva.Text | null>(null);
+  const x = mmToPx(el.x, pxPerMm);
+  const y = mmToPx(el.y, pxPerMm);
+  const w = mmToPx(el.w, pxPerMm);
+  const h = mmToPx(el.h, pxPerMm);
+  const fontSize = ptToPx(el.fontSize, pxPerMm);
+
+  const fontStyle =
+    [
+      el.italic ? "italic" : "",
+      el.fontWeight >= 600 ? "bold" : el.fontWeight >= 500 ? "bold" : "",
+    ]
+      .filter(Boolean)
+      .join(" ") || "normal";
+
+  let displayText = el.content;
+  if (el.textTransform === "uppercase") displayText = displayText.toUpperCase();
+  else if (el.textTransform === "lowercase")
+    displayText = displayText.toLowerCase();
+
+  return (
+    <Text
+      ref={nodeRef}
+      id={el.id}
+      x={x}
+      y={y}
+      width={w}
+      height={h}
+      rotation={el.rotation}
+      text={displayText}
+      fontSize={fontSize}
+      fontFamily={el.fontFamily}
+      fontStyle={fontStyle}
+      fill={el.color}
+      align={el.align}
+      verticalAlign="middle"
+      letterSpacing={el.letterSpacing ? el.letterSpacing * fontSize : 0}
+      lineHeight={el.lineHeight ?? 1.2}
+      wrap="word"
+      draggable={draggable}
+      onClick={onSelect}
+      onTap={onSelect}
+      onDragEnd={onDragEnd}
+      onTransformEnd={onTransformEnd}
+      dragBoundFunc={makeDragBound(nodeRef, pageWidth, pageHeight)}
+      stroke={isSelected ? "#3b82f6" : undefined}
+      strokeWidth={isSelected ? 1 : 0}
+    />
+  );
+}
+
+/* ── Image ── */
+
+export function RenderImageElement({
+  el,
+  pxPerMm,
+  draggable,
+  isSelected,
+  onSelect,
+  onDragEnd,
+  onTransformEnd,
+  pageWidth,
+  pageHeight,
+}: { el: ImageElement } & ElementRenderProps) {
+  const nodeRef = React.useRef<Konva.Image | null>(null);
+  const url = templatesApi.assetUrl(el.assetFilename);
+  const [img] = useImage(url, "anonymous");
+
+  const x = mmToPx(el.x, pxPerMm);
+  const y = mmToPx(el.y, pxPerMm);
+  const w = mmToPx(el.w, pxPerMm);
+  const h = mmToPx(el.h, pxPerMm);
+
+  if (!img) {
+    return (
+      <Rect
+        ref={nodeRef}
+        id={el.id}
+        x={x}
+        y={y}
+        width={w}
+        height={h}
+        rotation={el.rotation}
+        fill="#cbd5e1"
+        draggable={draggable}
+        onClick={onSelect}
+        onTap={onSelect}
+        onDragEnd={onDragEnd}
+        onTransformEnd={onTransformEnd}
+        dragBoundFunc={makeDragBound(nodeRef, pageWidth, pageHeight)}
+        stroke={isSelected ? "#3b82f6" : undefined}
+        strokeWidth={isSelected ? 1 : 0}
+      />
+    );
+  }
+
+  return (
+    <KonvaImage
+      ref={nodeRef}
+      id={el.id}
+      x={x}
+      y={y}
+      width={w}
+      height={h}
+      rotation={el.rotation}
+      image={img}
+      draggable={draggable}
+      onClick={onSelect}
+      onTap={onSelect}
+      onDragEnd={onDragEnd}
+      onTransformEnd={onTransformEnd}
+      dragBoundFunc={makeDragBound(nodeRef, pageWidth, pageHeight)}
+      stroke={isSelected ? "#3b82f6" : undefined}
+      strokeWidth={isSelected ? 1 : 0}
+    />
+  );
+}
+
+/* ── Photo Placeholder ── */
+
+export function RenderPhotoPlaceholder({
+  el,
+  pxPerMm,
+  draggable,
+  isSelected,
+  onSelect,
+  onDragEnd,
+  onTransformEnd,
+  pageWidth,
+  pageHeight,
+}: { el: PhotoPlaceholder } & ElementRenderProps) {
+  const nodeRef = React.useRef<Konva.Rect | null>(null);
+  const x = mmToPx(el.x, pxPerMm);
+  const y = mmToPx(el.y, pxPerMm);
+  const w = mmToPx(el.w, pxPerMm);
+  const h = mmToPx(el.h, pxPerMm);
+
+  // Photo placeholder uses a group-like approach: Rect as main hit target
+  return (
+    <>
+      <Rect
+        ref={nodeRef}
+        id={el.id}
+        x={x}
+        y={y}
+        width={w}
+        height={h}
+        rotation={el.rotation}
+        fill="#94a3b8"
+        stroke={
+          isSelected
+            ? "#3b82f6"
+            : el.border?.color
+        }
+        strokeWidth={
+          isSelected
+            ? 1.5
+            : el.border
+            ? mmToPx(el.border.widthMm, pxPerMm)
+            : 0
+        }
+        draggable={draggable}
+        onClick={onSelect}
+        onTap={onSelect}
+        onDragEnd={onDragEnd}
+        onTransformEnd={onTransformEnd}
+        dragBoundFunc={makeDragBound(nodeRef, pageWidth, pageHeight)}
+      />
+      <Text
+        x={x}
+        y={y}
+        width={w}
+        height={h}
+        rotation={el.rotation}
+        text="PHOTO"
+        fontSize={Math.min(w, h) * 0.2}
+        fontFamily="sans-serif"
+        fill="white"
+        align="center"
+        verticalAlign="middle"
+        listening={false}
+      />
+    </>
+  );
+}
+
+/* ── Rect ── */
+
+export function RenderRect({
+  el,
+  pxPerMm,
+  draggable,
+  isSelected,
+  onSelect,
+  onDragEnd,
+  onTransformEnd,
+  pageWidth,
+  pageHeight,
+}: { el: RectElement } & ElementRenderProps) {
+  const nodeRef = React.useRef<Konva.Rect | null>(null);
+
+  return (
+    <Rect
+      ref={nodeRef}
+      id={el.id}
+      x={mmToPx(el.x, pxPerMm)}
+      y={mmToPx(el.y, pxPerMm)}
+      width={mmToPx(el.w, pxPerMm)}
+      height={mmToPx(el.h, pxPerMm)}
+      rotation={el.rotation}
+      fill={el.fill}
+      stroke={isSelected ? "#3b82f6" : el.stroke}
+      strokeWidth={
+        isSelected
+          ? 1.5
+          : el.strokeWidthMm
+          ? mmToPx(el.strokeWidthMm, pxPerMm)
+          : 0
+      }
+      cornerRadius={el.cornerRadiusMm ? mmToPx(el.cornerRadiusMm, pxPerMm) : 0}
+      draggable={draggable}
+      onClick={onSelect}
+      onTap={onSelect}
+      onDragEnd={onDragEnd}
+      onTransformEnd={onTransformEnd}
+      dragBoundFunc={makeDragBound(nodeRef, pageWidth, pageHeight)}
+    />
+  );
+}
+
+/* ── Line ── */
+
+export function RenderLine({
+  el,
+  pxPerMm,
+  draggable,
+  isSelected,
+  onSelect,
+  onDragEnd,
+  onTransformEnd,
+  pageWidth,
+  pageHeight,
+}: { el: LineElement } & ElementRenderProps) {
+  const nodeRef = React.useRef<Konva.Line | null>(null);
+  const x = mmToPx(el.x, pxPerMm);
+  const y = mmToPx(el.y, pxPerMm);
+  const w = mmToPx(el.w, pxPerMm);
+
+  return (
+    <Line
+      ref={nodeRef}
+      id={el.id}
+      x={x}
+      y={y}
+      points={[0, 0, w, 0]}
+      rotation={el.rotation}
+      stroke={isSelected ? "#3b82f6" : el.stroke}
+      strokeWidth={mmToPx(el.strokeWidthMm, pxPerMm)}
+      hitStrokeWidth={12}
+      draggable={draggable}
+      onClick={onSelect}
+      onTap={onSelect}
+      onDragEnd={onDragEnd}
+      onTransformEnd={onTransformEnd}
+      dragBoundFunc={makeDragBound(nodeRef, pageWidth, pageHeight)}
+    />
+  );
+}
+
+/* ── Dispatcher ── */
+
+export function RenderElement({
+  el,
+  pxPerMm,
+  draggable,
+  isSelected,
+  onSelect,
+  onDragEnd,
+  onTransformEnd,
+  pageWidth,
+  pageHeight,
+}: { el: ElementDoc } & ElementRenderProps) {
+  if (el.visible === false) return null;
+
+  const shared: ElementRenderProps = {
+    pxPerMm,
+    draggable,
+    isSelected,
+    onSelect,
+    onDragEnd,
+    onTransformEnd,
+    pageWidth,
+    pageHeight,
+  };
+
+  switch (el.type) {
+    case "text":
+      return <RenderText el={el} {...shared} />;
+    case "image":
+      return <RenderImageElement el={el} {...shared} />;
+    case "photo":
+      return <RenderPhotoPlaceholder el={el} {...shared} />;
+    case "rect":
+      return <RenderRect el={el} {...shared} />;
+    case "line":
+      return <RenderLine el={el} {...shared} />;
+    default:
+      return null;
+  }
+}
+
+// Need React in scope for useRef/JSX
+import React from "react";

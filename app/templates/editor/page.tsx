@@ -1,11 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
-import { Box, Paper } from "@mantine/core";
+import { useState, useEffect, useCallback } from "react";
+import { Box, Paper, Button, Group } from "@mantine/core";
 import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader } from "@/components/layout/page-header";
-import type { TemplateDoc } from "@/types/template-editor";
+import type { TemplateDoc, ElementDoc } from "@/types/template-editor";
 import { newTemplate, newElementId } from "@/lib/template-editor/defaults";
 
 const EditorCanvas = dynamic(
@@ -154,8 +154,59 @@ function seedDoc(): TemplateDoc {
 }
 
 export default function TemplateEditorPage() {
-  const [doc] = useState<TemplateDoc>(seedDoc);
+  const [doc, setDoc] = useState<TemplateDoc>(seedDoc);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
   const page = doc.pages[0];
+
+  /* Update a single element immutably */
+  const updateElement = useCallback(
+    (id: string, patch: Partial<ElementDoc>) => {
+      setDoc((prev) => {
+        const pages = prev.pages.map((p, pi) => {
+          if (pi !== 0) return p;
+          return {
+            ...p,
+            elements: p.elements.map((el) =>
+              el.id === id ? ({ ...el, ...patch } as ElementDoc) : el
+            ),
+          };
+        });
+        return { ...prev, pages };
+      });
+    },
+    []
+  );
+
+  /* Delete selected element */
+  const deleteSelected = useCallback(() => {
+    if (!selectedId) return;
+    setDoc((prev) => {
+      const pages = prev.pages.map((p, pi) => {
+        if (pi !== 0) return p;
+        return {
+          ...p,
+          elements: p.elements.filter((el) => el.id !== selectedId),
+        };
+      });
+      return { ...prev, pages };
+    });
+    setSelectedId(null);
+  }, [selectedId]);
+
+  /* Keyboard: Delete / Backspace removes selected element (skip if input focused) */
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Delete" && e.key !== "Backspace") return;
+      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      const isContentEditable = (e.target as HTMLElement)?.isContentEditable;
+      if (isContentEditable) return;
+      deleteSelected();
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [deleteSelected]);
 
   return (
     <AppShell
@@ -166,8 +217,31 @@ export default function TemplateEditorPage() {
     >
       <PageHeader
         title="Éditeur visuel"
-        description="Rendu du canvas — phase E2"
+        description="Cliquer pour sélectionner · Glisser pour déplacer · Poignées pour redimensionner / tourner"
       />
+
+      {/* Action bar */}
+      <Group mb="md" gap="sm">
+        <Button
+          variant="light"
+          color="red"
+          size="sm"
+          disabled={!selectedId}
+          onClick={deleteSelected}
+        >
+          Supprimer l&apos;élément
+        </Button>
+        {selectedId && (
+          <Button
+            variant="subtle"
+            color="gray"
+            size="sm"
+            onClick={() => setSelectedId(null)}
+          >
+            Désélectionner
+          </Button>
+        )}
+      </Group>
 
       <Box
         style={{
@@ -187,7 +261,13 @@ export default function TemplateEditorPage() {
               "0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.12)",
           }}
         >
-          <EditorCanvas page={page} pxPerMm={PX_PER_MM} />
+          <EditorCanvas
+            page={page}
+            pxPerMm={PX_PER_MM}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            onUpdateElement={updateElement}
+          />
         </Paper>
       </Box>
     </AppShell>
