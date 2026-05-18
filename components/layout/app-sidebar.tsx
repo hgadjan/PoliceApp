@@ -2,7 +2,7 @@
 
 import { Box, Text, Group, Badge, Stack } from "@mantine/core";
 import {
-  IconLayoutDashboard, IconUsers, IconId, IconStar, IconBuilding, IconSettings, IconPlug,
+  IconLayoutDashboard, IconUsers, IconId, IconStar, IconBuilding, IconSettings, IconPlug, IconFileText,
 } from "@tabler/icons-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -21,6 +21,7 @@ const SECTIONS: { label: string; items: { href: string; label: string; icon: Rea
     label: "Référentiels",
     items: [
       { href: "/grades", label: "Grades", icon: IconStar },
+      { href: "/templates", label: "Templates", icon: IconFileText },
       { href: "/corps", label: "Corps", icon: IconBuilding },
     ],
   },
