@@ -21,10 +21,10 @@ import {
   Alert,
   Loader,
 } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import {
-  IconArrowLeft,
   IconDeviceFloppy,
   IconDownload,
   IconFileTypePdf,
@@ -32,9 +32,12 @@ import {
   IconX,
   IconPhoto,
   IconInfoCircle,
+  IconArrowBackUp,
+  IconArrowForwardUp,
+  IconMinus,
 } from "@tabler/icons-react";
-import Link from "next/link";
 import { AppShell } from "@/components/layout/app-shell";
+import { PageHeader } from "@/components/layout/page-header";
 import type { TemplateDoc, ElementDoc, TextElement, PageDoc } from "@/types/template-editor";
 import { newTemplate, newElementId } from "@/lib/template-editor/defaults";
 import { templateDocToHtml } from "@/lib/template-editor/to-html";
@@ -43,13 +46,14 @@ import { Inspector } from "@/components/template-editor/inspector";
 import { useTemplate, useCreateTemplate, useUpdateTemplate, useTemplateAssets } from "@/hooks/use-templates";
 import { templatesApi } from "@/lib/api/templates";
 import { generateCardPdf, downloadPdf } from "@/lib/card-pdf-generator";
+import { useHistory } from "@/lib/template-editor/use-history";
 
 const EditorCanvas = dynamic(
   () => import("@/components/template-editor/editor-canvas").then((m) => m.EditorCanvas),
   { ssr: false }
 );
 
-const PX_PER_MM = 6;
+const BASE_PX_PER_MM = 6;
 
 // ── Asset Picker Modal (reused for page background) ──
 
@@ -198,6 +202,85 @@ function PageProperties({
   );
 }
 
+// ── Save Name Modal ──
+
+function SaveNameModal({
+  opened,
+  onClose,
+  onSave,
+}: {
+  opened: boolean;
+  onClose: () => void;
+  onSave: (nom: string) => void;
+}) {
+  const [nom, setNom] = useState("");
+  return (
+    <Modal opened={opened} onClose={onClose} title="Nommer le template" size="sm">
+      <Stack gap="sm">
+        <TextInput
+          label="Nom du template"
+          placeholder="Mon template"
+          value={nom}
+          onChange={(e) => setNom(e.currentTarget.value)}
+          autoFocus
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && nom.trim()) onSave(nom.trim());
+          }}
+        />
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={onClose}>Annuler</Button>
+          <Button disabled={!nom.trim()} onClick={() => onSave(nom.trim())}>Créer</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
+// ── Zoom Controls ──
+
+function ZoomControls({
+  zoom,
+  onZoomChange,
+}: {
+  zoom: number;
+  onZoomChange: (z: number) => void;
+}) {
+  return (
+    <Group gap={2} align="center">
+      <Tooltip label="Zoom arrière (Ctrl −)">
+        <ActionIcon
+          variant="default"
+          size="sm"
+          onClick={() => onZoomChange(Math.max(0.25, parseFloat((zoom - 0.1).toFixed(2))))}
+        >
+          <IconMinus size={12} />
+        </ActionIcon>
+      </Tooltip>
+      <Tooltip label="Réinitialiser zoom (Ctrl 0)">
+        <Button
+          variant="default"
+          size="compact-xs"
+          px={8}
+          miw={54}
+          onClick={() => onZoomChange(1.0)}
+          style={{ fontVariantNumeric: "tabular-nums" }}
+        >
+          {Math.round(zoom * 100)}%
+        </Button>
+      </Tooltip>
+      <Tooltip label="Zoom avant (Ctrl +)">
+        <ActionIcon
+          variant="default"
+          size="sm"
+          onClick={() => onZoomChange(Math.min(3.0, parseFloat((zoom + 0.1).toFixed(2))))}
+        >
+          <IconPlus size={12} />
+        </ActionIcon>
+      </Tooltip>
+    </Group>
+  );
+}
+
 // ── Inner editor (receives resolved templateId) ──
 
 function EditorInner({ templateId }: { templateId: number | null }) {
@@ -206,51 +289,59 @@ function EditorInner({ templateId }: { templateId: number | null }) {
   const createTemplate = useCreateTemplate();
   const updateTemplate = useUpdateTemplate();
 
-  const [doc, setDoc] = useState<TemplateDoc | null>(null);
+  // ── History-backed doc state ──
+  const { doc: rawDoc, setDoc, undo, redo, canUndo, canRedo, reset } = useHistory(newTemplate());
+  const [docReady, setDocReady] = useState(false);
+
   const [currentPageId, setCurrentPageId] = useState<string>("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [noJson, setNoJson] = useState(false);
+  const [saveModalOpen, { open: openSaveModal, close: closeSaveModal }] = useDisclosure();
   const [isSaving, setIsSaving] = useState(false);
   const [isPdfGenerating, setIsPdfGenerating] = useState(false);
-  const [templateName, setTemplateName] = useState("Nouveau template");
-  const [templateDescription, setTemplateDescription] = useState("");
+  const [zoom, setZoom] = useState(1.0);
+
+  const doc = docReady ? rawDoc : null;
 
   // ── Initialize doc from existing template or create new ──
   useEffect(() => {
     if (templateId === null) {
       const d = newTemplate();
       d.pages[0].backgroundColor = "#f8fafc";
-      setDoc(d);
+      reset(d);
       setCurrentPageId(d.pages[0].id);
       setNoJson(false);
+      setDocReady(true);
       return;
     }
     if (!existingTemplate) return;
 
-    setTemplateName(existingTemplate.nom);
-    setTemplateDescription(existingTemplate.description ?? "");
-
     if (existingTemplate.json) {
       try {
         const parsed: TemplateDoc = JSON.parse(existingTemplate.json);
-        setDoc(parsed);
+        reset(parsed);
         setCurrentPageId(parsed.pages[0]?.id ?? "");
         setNoJson(false);
       } catch {
         const d = newTemplate();
         d.pages[0].backgroundColor = "#f8fafc";
-        setDoc(d);
+        reset(d);
         setCurrentPageId(d.pages[0].id);
         setNoJson(true);
+        notifications.show({
+          color: "orange",
+          message: "JSON corrompu — édition repartie de l'état actuel.",
+        });
       }
     } else {
       const d = newTemplate();
       d.pages[0].backgroundColor = "#f8fafc";
-      setDoc(d);
+      reset(d);
       setCurrentPageId(d.pages[0].id);
       setNoJson(true);
     }
-  }, [templateId, existingTemplate]);
+    setDocReady(true);
+  }, [templateId, existingTemplate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Derived state ──
   const currentPage = doc?.pages.find((p) => p.id === currentPageId) ?? doc?.pages[0] ?? null;
@@ -260,18 +351,14 @@ function EditorInner({ templateId }: { templateId: number | null }) {
 
   // ── Page mutations ──
   const updatePage = useCallback((pageId: string, patch: Partial<PageDoc>) => {
-    setDoc((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        pages: prev.pages.map((p) => p.id === pageId ? { ...p, ...patch } : p),
-      };
-    });
-  }, []);
+    setDoc((prev) => ({
+      ...prev,
+      pages: prev.pages.map((p) => p.id === pageId ? { ...p, ...patch } : p),
+    }));
+  }, [setDoc]);
 
   const addPage = useCallback(() => {
     setDoc((prev) => {
-      if (!prev) return prev;
       const ref = prev.pages.find((p) => p.id === currentPageId) ?? prev.pages[0];
       const n = prev.pages.length + 1;
       const newPage: PageDoc = {
@@ -288,11 +375,11 @@ function EditorInner({ templateId }: { templateId: number | null }) {
       }, 0);
       return { ...prev, pages };
     });
-  }, [currentPageId]);
+  }, [currentPageId, setDoc]);
 
   const deletePage = useCallback((pageId: string) => {
     setDoc((prev) => {
-      if (!prev || prev.pages.length <= 1) return prev;
+      if (prev.pages.length <= 1) return prev;
       const pages = prev.pages.filter((p) => p.id !== pageId);
       if (pageId === currentPageId) {
         setCurrentPageId(pages[0]?.id ?? "");
@@ -300,84 +387,78 @@ function EditorInner({ templateId }: { templateId: number | null }) {
       }
       return { ...prev, pages };
     });
-  }, [currentPageId]);
+  }, [currentPageId, setDoc]);
 
   // ── Element mutations ──
   const currentPageId_ref = useRef(currentPageId);
   useEffect(() => { currentPageId_ref.current = currentPageId; }, [currentPageId]);
 
   const updateElement = useCallback((id: string, patch: Partial<ElementDoc>) => {
-    setDoc((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        pages: prev.pages.map((p) =>
-          p.id !== currentPageId_ref.current ? p : {
-            ...p,
-            elements: p.elements.map((el) => el.id === id ? ({ ...el, ...patch } as ElementDoc) : el),
-          }
-        ),
-      };
-    });
-  }, []);
+    setDoc((prev) => ({
+      ...prev,
+      pages: prev.pages.map((p) =>
+        p.id !== currentPageId_ref.current ? p : {
+          ...p,
+          elements: p.elements.map((el) => el.id === id ? ({ ...el, ...patch } as ElementDoc) : el),
+        }
+      ),
+    }));
+  }, [setDoc]);
 
   const addElement = useCallback((el: ElementDoc) => {
-    setDoc((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        pages: prev.pages.map((p) =>
-          p.id !== currentPageId_ref.current ? p : { ...p, elements: [...p.elements, el] }
-        ),
-      };
-    });
+    setDoc((prev) => ({
+      ...prev,
+      pages: prev.pages.map((p) =>
+        p.id !== currentPageId_ref.current ? p : { ...p, elements: [...p.elements, el] }
+      ),
+    }));
     setSelectedId(el.id);
-  }, []);
+  }, [setDoc]);
 
   const deleteSelected = useCallback(() => {
     if (!selectedId) return;
-    setDoc((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        pages: prev.pages.map((p) =>
-          p.id !== currentPageId_ref.current ? p : {
-            ...p,
-            elements: p.elements.filter((el) => el.id !== selectedId),
-          }
-        ),
-      };
-    });
+    const sid = selectedId;
+    setDoc((prev) => ({
+      ...prev,
+      pages: prev.pages.map((p) =>
+        p.id !== currentPageId_ref.current ? p : {
+          ...p,
+          elements: p.elements.filter((el) => el.id !== sid),
+        }
+      ),
+    }));
     setSelectedId(null);
-  }, [selectedId]);
+  }, [selectedId, setDoc]);
 
   const duplicateSelected = useCallback(() => {
     if (!selectedElement) return;
-    const copy = { ...selectedElement, id: newElementId(), x: selectedElement.x + 2, y: selectedElement.y + 2 } as ElementDoc;
+    const copy = {
+      ...selectedElement,
+      id: newElementId(),
+      x: selectedElement.x + 2,
+      y: selectedElement.y + 2,
+    } as ElementDoc;
     addElement(copy);
   }, [selectedElement, addElement]);
 
   const moveLayer = useCallback((direction: "up" | "down" | "top" | "bottom") => {
     if (!selectedElement) return;
-    setDoc((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        pages: prev.pages.map((p) => {
-          if (p.id !== currentPageId_ref.current) return p;
-          const idx = p.elements.findIndex((e) => e.id === selectedElement.id);
-          if (idx === -1) return p;
-          const arr = [...p.elements];
-          const [item] = arr.splice(idx, 1);
-          if (direction === "up") arr.splice(Math.min(idx + 1, arr.length), 0, item);
-          else if (direction === "down") arr.splice(Math.max(idx - 1, 0), 0, item);
-          else if (direction === "top") arr.push(item);
-          else arr.unshift(item);
-          return { ...p, elements: arr };
-        }),
-      };
-    });
-  }, [selectedElement]);
+    setDoc((prev) => ({
+      ...prev,
+      pages: prev.pages.map((p) => {
+        if (p.id !== currentPageId_ref.current) return p;
+        const idx = p.elements.findIndex((e) => e.id === selectedElement.id);
+        if (idx === -1) return p;
+        const arr = [...p.elements];
+        const [item] = arr.splice(idx, 1);
+        if (direction === "up") arr.splice(Math.min(idx + 1, arr.length), 0, item);
+        else if (direction === "down") arr.splice(Math.max(idx - 1, 0), 0, item);
+        else if (direction === "top") arr.push(item);
+        else arr.unshift(item);
+        return { ...p, elements: arr };
+      }),
+    }));
+  }, [selectedElement, setDoc]);
 
   const insertVariable = useCallback((varKey: string) => {
     const placeholder = `{{${varKey}}}`;
@@ -401,48 +482,144 @@ function EditorInner({ templateId }: { templateId: number | null }) {
     addElement(newEl);
   }, [selectedElement, updateElement, addElement]);
 
-  // ── Keyboard delete ──
+  // ── Zoom handler ──
+  const handleZoomChange = useCallback((z: number) => {
+    setZoom(parseFloat(z.toFixed(2)));
+  }, []);
+
+  // ── Keyboard shortcuts ──
   useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key !== "Delete" && e.key !== "Backspace") return;
-      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select") return;
-      if ((e.target as HTMLElement)?.isContentEditable) return;
-      deleteSelected();
+    function isInputFocused(e: KeyboardEvent): boolean {
+      const target = e.target as HTMLElement | null;
+      if (!target) return false;
+      const tag = target.tagName.toUpperCase();
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+      if (target.isContentEditable) return true;
+      return false;
     }
+
+    function handleKeyDown(e: KeyboardEvent) {
+      const isMac = navigator.platform.toUpperCase().includes("MAC");
+      const ctrl = isMac ? e.metaKey : e.ctrlKey;
+
+      // Delete / Backspace (skip inputs)
+      if ((e.key === "Delete" || e.key === "Backspace") && !isInputFocused(e)) {
+        deleteSelected();
+        return;
+      }
+
+      // Escape → deselect
+      if (e.key === "Escape" && !isInputFocused(e)) {
+        setSelectedId(null);
+        return;
+      }
+
+      // Arrow key nudge (skip if input focused)
+      if (!ctrl && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) && !isInputFocused(e)) {
+        e.preventDefault();
+        if (!selectedId) return;
+        const step = e.shiftKey ? 5 : 0.5;
+        const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+        const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+        setDoc((prev) => ({
+          ...prev,
+          pages: prev.pages.map((p) =>
+            p.id !== currentPageId_ref.current ? p : {
+              ...p,
+              elements: p.elements.map((el) =>
+                el.id !== selectedId ? el : ({ ...el, x: el.x + dx, y: el.y + dy } as ElementDoc)
+              ),
+            }
+          ),
+        }));
+        return;
+      }
+
+      if (!ctrl) return;
+
+      // Ctrl/Cmd + Z → undo, Ctrl/Cmd + Shift + Z → redo
+      if (e.key === "z" || e.key === "Z") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          redo();
+        } else {
+          undo();
+        }
+        return;
+      }
+
+      // Ctrl/Cmd + Y → redo
+      if (e.key === "y" || e.key === "Y") {
+        e.preventDefault();
+        redo();
+        return;
+      }
+
+      // Ctrl/Cmd + D → duplicate
+      if ((e.key === "d" || e.key === "D") && !isInputFocused(e)) {
+        e.preventDefault();
+        duplicateSelected();
+        return;
+      }
+
+      // Ctrl/Cmd + + → zoom in
+      if (e.key === "=" || e.key === "+") {
+        e.preventDefault();
+        setZoom((z) => Math.min(3.0, parseFloat((z + 0.1).toFixed(2))));
+        return;
+      }
+
+      // Ctrl/Cmd + - → zoom out
+      if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        setZoom((z) => Math.max(0.25, parseFloat((z - 0.1).toFixed(2))));
+        return;
+      }
+
+      // Ctrl/Cmd + 0 → reset zoom
+      if (e.key === "0") {
+        e.preventDefault();
+        setZoom(1.0);
+        return;
+      }
+    }
+
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [deleteSelected]);
+  }, [deleteSelected, duplicateSelected, undo, redo, selectedId, setDoc]);
 
   // ── Save ──
-  const handleSave = useCallback(async () => {
+  const doSave = useCallback(async (nomOverride?: string) => {
     if (!doc) return;
     const html = templateDocToHtml(doc);
     const jsonStr = JSON.stringify(doc);
-    const nom = templateName.trim() || "Nouveau template";
-    const description = templateDescription.trim() || null;
 
     try {
       setIsSaving(true);
       if (templateId !== null) {
-        await updateTemplate.mutateAsync({
-          id: templateId,
-          data: { nom, description, html, json: jsonStr },
-        });
+        await updateTemplate.mutateAsync({ id: templateId, data: { html, json: jsonStr } });
         notifications.show({ color: "green", message: "Template sauvegardé." });
-        setNoJson(false);
       } else {
-        const created = await createTemplate.mutateAsync({ nom, description, html, json: jsonStr, par_defaut: false });
-        notifications.show({ color: "green", message: "Template créé." });
-        setNoJson(false);
+        const nom = nomOverride ?? doc.meta?.name ?? "Nouveau template";
+        const created = await createTemplate.mutateAsync({ nom, html, json: jsonStr });
         router.replace(`/templates/editor?id=${created.id}`);
+        notifications.show({ color: "green", message: "Template créé." });
+        closeSaveModal();
       }
     } catch (e) {
       notifications.show({ color: "red", message: e instanceof Error ? e.message : "Erreur lors de la sauvegarde." });
     } finally {
       setIsSaving(false);
     }
-  }, [doc, templateId, templateName, templateDescription, updateTemplate, createTemplate, router]);
+  }, [doc, templateId, updateTemplate, createTemplate, router, closeSaveModal]);
+
+  const handleSave = useCallback(() => {
+    if (templateId === null) {
+      openSaveModal();
+    } else {
+      doSave();
+    }
+  }, [templateId, openSaveModal, doSave]);
 
   // ── Export HTML ──
   const handleExportHtml = useCallback(() => {
@@ -452,12 +629,12 @@ function EditorInner({ templateId }: { templateId: number | null }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${templateName || "template"}.html`;
+    a.download = `${existingTemplate?.nom ?? doc.meta?.name ?? "template"}.html`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, [doc, templateName]);
+  }, [doc, existingTemplate?.nom]);
 
   // ── Export PDF preview ──
   const handleExportPdf = useCallback(async () => {
@@ -478,6 +655,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
   }, [doc, currentPage]);
 
   const hasTextSelected = selectedElement?.type === "text";
+  const pxPerMm = BASE_PX_PER_MM * zoom;
 
   if (isLoading || !doc || !currentPage) {
     return (
@@ -489,82 +667,68 @@ function EditorInner({ templateId }: { templateId: number | null }) {
 
   return (
     <AppShell breadcrumbs={[{ label: "Templates", href: "/templates" }, { label: "Éditeur" }]}>
+      <PageHeader
+        title={existingTemplate?.nom ? `Éditeur — ${existingTemplate.nom}` : "Éditeur visuel"}
+        description="Cliquer pour sélectionner · Glisser pour déplacer · Poignées pour redimensionner / tourner"
+        actions={
+          <Group gap="sm">
+            {/* Undo / Redo */}
+            <Group gap="xs">
+              <Tooltip label="Annuler (Ctrl Z)">
+                <ActionIcon
+                  variant="default"
+                  disabled={!canUndo}
+                  onClick={undo}
+                  size="md"
+                >
+                  <IconArrowBackUp size={16} />
+                </ActionIcon>
+              </Tooltip>
+              <Tooltip label="Rétablir (Ctrl Shift Z)">
+                <ActionIcon
+                  variant="default"
+                  disabled={!canRedo}
+                  onClick={redo}
+                  size="md"
+                >
+                  <IconArrowForwardUp size={16} />
+                </ActionIcon>
+              </Tooltip>
+            </Group>
 
-      {/* ── Topbar ── */}
-      <Paper
-        withBorder
-        px="md"
-        py="xs"
-        mb="sm"
-        radius="md"
-        style={{ borderColor: "var(--mantine-color-gray-3)" }}
-      >
-        <Group gap="sm" wrap="nowrap">
-          <Button
-            component={Link}
-            href="/templates"
-            variant="subtle"
-            size="sm"
-            leftSection={<IconArrowLeft size={14} />}
-            px="xs"
-          >
-            Templates
-          </Button>
+            {/* Zoom controls */}
+            <ZoomControls zoom={zoom} onZoomChange={handleZoomChange} />
 
-          <TextInput
-            placeholder="Nom du template"
-            value={templateName}
-            onChange={(e) => setTemplateName(e.currentTarget.value)}
-            size="sm"
-            style={{ flex: 1, maxWidth: 280 }}
-          />
-
-          <TextInput
-            placeholder="Description (optionnelle)"
-            value={templateDescription}
-            onChange={(e) => setTemplateDescription(e.currentTarget.value)}
-            size="sm"
-            style={{ flex: 2 }}
-          />
-
-          <Group gap="xs" wrap="nowrap">
-            <Tooltip label="Aperçu PDF" withArrow>
-              <Button
-                leftSection={<IconFileTypePdf size={14} />}
-                variant="light"
-                size="sm"
-                loading={isPdfGenerating}
-                onClick={handleExportPdf}
-              >
-                PDF
-              </Button>
-            </Tooltip>
-            <Tooltip label="Exporter HTML" withArrow>
-              <Button
-                leftSection={<IconDownload size={14} />}
-                variant="light"
-                size="sm"
-                onClick={handleExportHtml}
-              >
-                HTML
-              </Button>
-            </Tooltip>
+            <Button
+              leftSection={<IconFileTypePdf size={14} />}
+              variant="light"
+              loading={isPdfGenerating}
+              onClick={handleExportPdf}
+            >
+              Aperçu PDF
+            </Button>
+            <Button
+              leftSection={<IconDownload size={14} />}
+              variant="light"
+              onClick={handleExportHtml}
+            >
+              Exporter HTML
+            </Button>
             <Button
               leftSection={<IconDeviceFloppy size={14} />}
-              size="sm"
               loading={isSaving}
               onClick={handleSave}
             >
-              Enregistrer
+              Sauvegarder
             </Button>
           </Group>
-        </Group>
-      </Paper>
+        }
+      />
 
       {noJson && (
         <Alert icon={<IconInfoCircle size={16} />} color="blue" mb="sm">
-          Ce template n&apos;a pas encore de structure visuelle. Un canevas vide est utilisé —
-          votre première sauvegarde créera la structure JSON.
+          Ce template n&apos;a pas de version visuelle — un nouveau document vide a été créé.
+          Les modifications dans l&apos;éditeur remplaceront le HTML actuel à la sauvegarde.
         </Alert>
       )}
 
@@ -573,7 +737,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
         style={{
           display: "flex",
           flexDirection: "column",
-          height: "calc(100vh - 220px)",
+          height: "calc(100vh - 200px)",
           minHeight: 500,
           border: "1px solid var(--mantine-color-gray-3)",
           borderRadius: 8,
@@ -676,7 +840,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
               <EditorCanvas
                 key={currentPage.id}
                 page={currentPage}
-                pxPerMm={PX_PER_MM}
+                pxPerMm={pxPerMm}
                 selectedId={selectedId}
                 onSelect={setSelectedId}
                 onUpdateElement={updateElement}
@@ -702,6 +866,13 @@ function EditorInner({ templateId }: { templateId: number | null }) {
           )}
         </Box>
       </Box>
+
+      {/* Save name modal (for new templates) */}
+      <SaveNameModal
+        opened={saveModalOpen}
+        onClose={closeSaveModal}
+        onSave={(nom) => doSave(nom)}
+      />
     </AppShell>
   );
 }
