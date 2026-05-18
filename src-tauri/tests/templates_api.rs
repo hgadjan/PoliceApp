@@ -1,0 +1,98 @@
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode};
+use http_body_util::BodyExt;
+use serde_json::{json, Value};
+use tower::ServiceExt;
+use policeapp_lib::{db, server::{build_router, AppState}};
+
+async fn make_app() -> axum::Router {
+    let pool = db::init_test_pool().await.unwrap();
+    build_router(AppState { pool })
+}
+
+fn req(method: Method, uri: &str, body: Option<Value>) -> Request<Body> {
+    let mut r = Request::builder().method(method).uri(uri);
+    if body.is_some() { r = r.header("content-type", "application/json"); }
+    r.body(body.map(|v| Body::from(v.to_string())).unwrap_or(Body::empty())).unwrap()
+}
+
+async fn read(resp: axum::http::Response<Body>) -> Value {
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+#[tokio::test]
+async fn test_list_templates_empty() {
+    let app = make_app().await;
+    let resp = app.oneshot(req(Method::GET, "/api/templates", None)).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = read(resp).await;
+    assert!(body.as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_create_template_valid() {
+    let app = make_app().await;
+    let payload = json!({"nom": "T1", "html": "<html></html>"});
+    let resp = app.oneshot(req(Method::POST, "/api/templates", Some(payload))).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let created = read(resp).await;
+    assert_eq!(created["nom"], "T1");
+    assert_eq!(created["par_defaut"], false);
+}
+
+#[tokio::test]
+async fn test_create_template_unique_name() {
+    let app = make_app().await;
+    let payload = json!({"nom": "T1", "html": "<html></html>"});
+    let r1 = app.clone().oneshot(req(Method::POST, "/api/templates", Some(payload.clone()))).await.unwrap();
+    assert_eq!(r1.status(), StatusCode::CREATED);
+    let r2 = app.oneshot(req(Method::POST, "/api/templates", Some(payload))).await.unwrap();
+    assert_eq!(r2.status(), StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn test_par_defaut_swap() {
+    let app = make_app().await;
+    let a = json!({"nom": "A", "html": "<a/>", "par_defaut": true});
+    let b = json!({"nom": "B", "html": "<b/>", "par_defaut": true});
+    let ra = app.clone().oneshot(req(Method::POST, "/api/templates", Some(a))).await.unwrap();
+    let id_a = read(ra).await["id"].as_i64().unwrap();
+    let _rb = app.clone().oneshot(req(Method::POST, "/api/templates", Some(b))).await.unwrap();
+
+    let resp_a = app.clone().oneshot(req(Method::GET, &format!("/api/templates/{}", id_a), None)).await.unwrap();
+    let body_a = read(resp_a).await;
+    assert_eq!(body_a["par_defaut"], false);
+
+    let resp_default = app.oneshot(req(Method::GET, "/api/templates/default", None)).await.unwrap();
+    assert_eq!(resp_default.status(), StatusCode::OK);
+    let dft = read(resp_default).await;
+    assert_eq!(dft["nom"], "B");
+}
+
+#[tokio::test]
+async fn test_get_default_404_if_none() {
+    let app = make_app().await;
+    let resp = app.oneshot(req(Method::GET, "/api/templates/default", None)).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn test_delete_only_default_returns_409() {
+    let app = make_app().await;
+    let payload = json!({"nom": "Solo", "html": "<x/>", "par_defaut": true});
+    let r = app.clone().oneshot(req(Method::POST, "/api/templates", Some(payload))).await.unwrap();
+    let id = read(r).await["id"].as_i64().unwrap();
+    let resp = app.oneshot(req(Method::DELETE, &format!("/api/templates/{}", id), None)).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn test_delete_non_default_succeeds() {
+    let app = make_app().await;
+    let payload = json!({"nom": "Maybe", "html": "<x/>"});
+    let r = app.clone().oneshot(req(Method::POST, "/api/templates", Some(payload))).await.unwrap();
+    let id = read(r).await["id"].as_i64().unwrap();
+    let resp = app.oneshot(req(Method::DELETE, &format!("/api/templates/{}", id), None)).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+}

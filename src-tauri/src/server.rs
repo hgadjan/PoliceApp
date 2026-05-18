@@ -30,6 +30,9 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/corps/:id", axum_patch(api::corps::patch).delete(api::corps::delete_))
         .route("/api/photos/:matricule", get(api::photos::serve).post(api::photos::upload))
         .route("/api/stats", get(api::stats::stats))
+        .route("/api/templates", get(api::templates::list).post(api::templates::create))
+        .route("/api/templates/default", get(api::templates::get_default))
+        .route("/api/templates/:id", get(api::templates::get_one).patch(api::templates::patch).delete(api::templates::delete_))
         .with_state(state)
         .layer(cors)
 }
