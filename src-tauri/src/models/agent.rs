@@ -15,6 +15,7 @@ pub struct Agent {
     pub telephone: Option<String>,
     pub photo_path: Option<String>,
     pub statut: String,
+    pub num_carte: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }

@@ -39,6 +39,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/templates/:id", get(api::templates::get_one).patch(api::templates::patch).delete(api::templates::delete_))
         .route("/api/templates/:id/export-html", get(api::template_io::export_html))
         .route("/api/templates/:id/export-json", get(api::template_io::export_json))
+        .route("/api/agents/:id/generate-card", axum::routing::post(api::cards::generate_card))
         .with_state(state)
         .layer(cors)
 }

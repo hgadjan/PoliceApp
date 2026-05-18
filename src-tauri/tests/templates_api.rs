@@ -140,3 +140,51 @@ async fn test_export_html_returns_raw() {
     let html = String::from_utf8(bytes.to_vec()).unwrap();
     assert_eq!(html, "<html>x</html>");
 }
+
+#[tokio::test]
+async fn test_generate_card_assigns_num_carte() {
+    let app = make_app().await;
+    let payload = json!({"matricule": "111", "nom": "A", "prenom": "B",
+        "date_naissance": "1985-06-15", "sexe": "M", "grade_id": 1});
+    let r = app.clone().oneshot(req(Method::POST, "/api/agents", Some(payload))).await.unwrap();
+    let agent_id = read(r).await["id"].as_i64().unwrap();
+
+    let resp = app.oneshot(req(Method::POST, &format!("/api/agents/{}/generate-card", agent_id), None)).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let updated = read(resp).await;
+    let num = updated["num_carte"].as_str().unwrap();
+    assert!(num.starts_with("NE-POL-"), "got: {}", num);
+    assert!(num.ends_with("0001"), "got: {}", num);
+}
+
+#[tokio::test]
+async fn test_generate_card_idempotent() {
+    let app = make_app().await;
+    let payload = json!({"matricule": "222", "nom": "A", "prenom": "B",
+        "date_naissance": "1985-06-15", "sexe": "M", "grade_id": 1});
+    let r = app.clone().oneshot(req(Method::POST, "/api/agents", Some(payload))).await.unwrap();
+    let id = read(r).await["id"].as_i64().unwrap();
+
+    let r1 = app.clone().oneshot(req(Method::POST, &format!("/api/agents/{}/generate-card", id), None)).await.unwrap();
+    let n1 = read(r1).await["num_carte"].as_str().unwrap().to_string();
+    let r2 = app.oneshot(req(Method::POST, &format!("/api/agents/{}/generate-card", id), None)).await.unwrap();
+    let n2 = read(r2).await["num_carte"].as_str().unwrap().to_string();
+    assert_eq!(n1, n2, "must be idempotent");
+}
+
+#[tokio::test]
+async fn test_generate_card_increments_sequence() {
+    let app = make_app().await;
+    let mut nums = Vec::new();
+    for i in 1..=3 {
+        let payload = json!({"matricule": format!("seq-{}", i), "nom": "X", "prenom": "Y",
+            "date_naissance": "1985-06-15", "sexe": "M", "grade_id": 1});
+        let r = app.clone().oneshot(req(Method::POST, "/api/agents", Some(payload))).await.unwrap();
+        let id = read(r).await["id"].as_i64().unwrap();
+        let rg = app.clone().oneshot(req(Method::POST, &format!("/api/agents/{}/generate-card", id), None)).await.unwrap();
+        nums.push(read(rg).await["num_carte"].as_str().unwrap().to_string());
+    }
+    assert!(nums[0].ends_with("0001"));
+    assert!(nums[1].ends_with("0002"));
+    assert!(nums[2].ends_with("0003"));
+}

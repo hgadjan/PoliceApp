@@ -6,3 +6,4 @@ pub mod stats;
 pub mod templates;
 pub mod template_io;
 pub mod template_assets;
+pub mod cards;
