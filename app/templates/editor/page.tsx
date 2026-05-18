@@ -20,6 +20,9 @@ import {
   ScrollArea,
   Alert,
   Loader,
+  Popover,
+  Switch,
+  Divider,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
@@ -35,6 +38,7 @@ import {
   IconArrowBackUp,
   IconArrowForwardUp,
   IconMinus,
+  IconLayoutGrid,
 } from "@tabler/icons-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader } from "@/components/layout/page-header";
@@ -281,6 +285,63 @@ function ZoomControls({
   );
 }
 
+// ── Grid Settings Popover ──
+
+interface GridSettings {
+  snapEnabled: boolean;
+  gridStepMm: number;
+  gridVisible: boolean;
+}
+
+function GridSettingsPopover({
+  settings,
+  onChange,
+}: {
+  settings: GridSettings;
+  onChange: (patch: Partial<GridSettings>) => void;
+}) {
+  return (
+    <Popover position="bottom-end" shadow="md" withArrow>
+      <Popover.Target>
+        <Tooltip label="Paramètres de grille">
+          <ActionIcon variant="default" size="md">
+            <IconLayoutGrid size={16} />
+          </ActionIcon>
+        </Tooltip>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Stack gap="sm" style={{ minWidth: 220 }}>
+          <Text size="xs" fw={600} c="dimmed">GRILLE &amp; ACCROCHAGE</Text>
+          <Switch
+            label="Snap to grid"
+            checked={settings.snapEnabled}
+            onChange={(e) => onChange({ snapEnabled: e.currentTarget.checked })}
+            size="sm"
+          />
+          <NumberInput
+            label="Pas de grille (mm)"
+            value={settings.gridStepMm}
+            onChange={(v) => typeof v === "number" && onChange({ gridStepMm: v })}
+            min={0.25}
+            max={10}
+            step={0.25}
+            decimalScale={2}
+            size="xs"
+            disabled={!settings.snapEnabled}
+          />
+          <Divider />
+          <Switch
+            label="Afficher la grille"
+            checked={settings.gridVisible}
+            onChange={(e) => onChange({ gridVisible: e.currentTarget.checked })}
+            size="sm"
+          />
+        </Stack>
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
 // ── Inner editor (receives resolved templateId) ──
 
 function EditorInner({ templateId }: { templateId: number | null }) {
@@ -300,6 +361,11 @@ function EditorInner({ templateId }: { templateId: number | null }) {
   const [isSaving, setIsSaving] = useState(false);
   const [isPdfGenerating, setIsPdfGenerating] = useState(false);
   const [zoom, setZoom] = useState(1.0);
+  const [gridSettings, setGridSettings] = useState<GridSettings>({
+    snapEnabled: true,
+    gridStepMm: 1,
+    gridVisible: true,
+  });
 
   const doc = docReady ? rawDoc : null;
 
@@ -518,7 +584,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
       if (!ctrl && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) && !isInputFocused(e)) {
         e.preventDefault();
         if (!selectedId) return;
-        const step = e.shiftKey ? 5 : 0.5;
+        const step = e.shiftKey ? 5 : (gridSettings.snapEnabled ? gridSettings.gridStepMm : 0.5);
         const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
         const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
         setDoc((prev) => ({
@@ -526,9 +592,16 @@ function EditorInner({ templateId }: { templateId: number | null }) {
           pages: prev.pages.map((p) =>
             p.id !== currentPageId_ref.current ? p : {
               ...p,
-              elements: p.elements.map((el) =>
-                el.id !== selectedId ? el : ({ ...el, x: el.x + dx, y: el.y + dy } as ElementDoc)
-              ),
+              elements: p.elements.map((el) => {
+                if (el.id !== selectedId) return el;
+                let newX = el.x + dx;
+                let newY = el.y + dy;
+                if (gridSettings.snapEnabled) {
+                  newX = Math.round(newX / gridSettings.gridStepMm) * gridSettings.gridStepMm;
+                  newY = Math.round(newY / gridSettings.gridStepMm) * gridSettings.gridStepMm;
+                }
+                return { ...el, x: newX, y: newY } as ElementDoc;
+              }),
             }
           ),
         }));
@@ -699,6 +772,12 @@ function EditorInner({ templateId }: { templateId: number | null }) {
             {/* Zoom controls */}
             <ZoomControls zoom={zoom} onZoomChange={handleZoomChange} />
 
+            {/* Grid / snap settings */}
+            <GridSettingsPopover
+              settings={gridSettings}
+              onChange={(patch) => setGridSettings((prev) => ({ ...prev, ...patch }))}
+            />
+
             <Button
               leftSection={<IconFileTypePdf size={14} />}
               variant="light"
@@ -844,6 +923,9 @@ function EditorInner({ templateId }: { templateId: number | null }) {
                 selectedId={selectedId}
                 onSelect={setSelectedId}
                 onUpdateElement={updateElement}
+                snapEnabled={gridSettings.snapEnabled}
+                gridStepMm={gridSettings.gridStepMm}
+                gridVisible={gridSettings.gridVisible}
               />
             </Paper>
           </Box>
