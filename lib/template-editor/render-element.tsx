@@ -16,6 +16,7 @@ import type {
   ElementDoc,
 } from "@/types/template-editor";
 import { mmToPx, ptToPx } from "@/lib/template-editor/coords";
+import { fitFontSize, makeCanvasMeasurer } from "@/lib/template-editor/text-fit";
 import { templatesApi } from "@/lib/api/templates";
 import { substituteVariables } from "@/lib/template-engine";
 import type Konva from "konva";
@@ -92,6 +93,32 @@ export function RenderText({
   else if (el.textTransform === "lowercase")
     displayText = displayText.toLowerCase();
 
+  // Compute effective font size based on fitMode
+  const maxFontPx = fontSize; // user's fontSize already in px (from ptToPx)
+  let effectiveFontPx = fontSize;
+
+  if (el.fitMode === "shrink" || el.fitMode === "fill") {
+    const isFill = el.fitMode === "fill";
+    const measure = makeCanvasMeasurer({
+      text: displayText,
+      fontFamily: el.fontFamily,
+      fontStyle,
+      letterSpacing: el.letterSpacing,
+      lineHeight: el.lineHeight ?? 1.2,
+      wrap: !isFill, // fill is single-line; shrink wraps
+      boxWidth: w,
+    });
+    effectiveFontPx = fitFontSize({
+      text: displayText,
+      boxWidth: w,
+      boxHeight: h,
+      maxFontPx: isFill ? Math.max(maxFontPx, 200) : maxFontPx,
+      minFontPx: 4,
+      wrap: !isFill,
+      measure,
+    });
+  }
+
   return (
     <Text
       ref={nodeRef}
@@ -102,15 +129,15 @@ export function RenderText({
       height={h}
       rotation={el.rotation}
       text={displayText}
-      fontSize={fontSize}
+      fontSize={effectiveFontPx}
       fontFamily={el.fontFamily}
       fontStyle={fontStyle}
       fill={el.color}
       align={el.align}
       verticalAlign="middle"
-      letterSpacing={el.letterSpacing ? el.letterSpacing * fontSize : 0}
+      letterSpacing={el.letterSpacing ? el.letterSpacing * effectiveFontPx : 0}
       lineHeight={el.lineHeight ?? 1.2}
-      wrap="word"
+      wrap={el.fitMode === "fill" ? "none" : "word"}
       draggable={draggable}
       onClick={(e) => onSelect(e.evt.shiftKey)}
       onTap={() => onSelect(false)}

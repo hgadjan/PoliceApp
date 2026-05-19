@@ -303,6 +303,25 @@ function TextProps({
           ]}
         />
       </Box>
+      <Box>
+        <Text size="xs" fw={500} mb={4}>
+          Taille auto
+        </Text>
+        <SegmentedControl
+          fullWidth
+          size="xs"
+          value={el.fitMode ?? "fixed"}
+          onChange={(v) => onUpdate({ fitMode: v as TextElement["fitMode"] })}
+          data={[
+            { label: "Fixe", value: "fixed" },
+            { label: "Réduire", value: "shrink" },
+            { label: "Remplir", value: "fill" },
+          ]}
+        />
+      </Box>
+      <Text size="xs" c="dimmed">
+        Fixe : taille exacte. Réduire : la taille définie est le maximum, le texte rétrécit s&apos;il déborde. Remplir : le texte est toujours dimensionné pour occuper toute la box (sans wrap).
+      </Text>
     </Stack>
   );
 }

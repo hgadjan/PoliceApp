@@ -45,6 +45,9 @@ export interface TextElement extends BaseElement {
   letterSpacing?: number;   // em
   lineHeight?: number;      // unitless multiplier
   textTransform?: "none" | "uppercase" | "lowercase";
+  /** Auto-fit mode: "fixed" (default) respects fontSize, "shrink" reduces if
+   *  content overflows, "fill" scales to fill the entire box. */
+  fitMode?: "fixed" | "shrink" | "fill";
 }
 
 export interface ImageElement extends BaseElement {

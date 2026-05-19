@@ -74,6 +74,8 @@ function renderText(el: TextElement): string {
       ? "flex-end"
       : "flex-start";
 
+  const isFitActive = el.fitMode === "shrink" || el.fitMode === "fill";
+
   const innerStyles: string[] = [
     `font-family: ${el.fontFamily}, sans-serif`,
     `font-size: ${el.fontSize}pt`,
@@ -100,11 +102,20 @@ function renderText(el: TextElement): string {
   if (el.textTransform && el.textTransform !== "none") {
     innerStyles.push(`text-transform: ${el.textTransform}`);
   }
+  // fill mode: prevent wrapping
+  if (el.fitMode === "fill") {
+    innerStyles.push(`white-space: nowrap`);
+  }
 
   const outerStyle = baseStyle(el);
   const inner = innerStyles.join("; ");
 
-  return `<div style="${outerStyle}"><div style="${inner}">${el.content}</div></div>`;
+  // Emit fit attributes on the inner div when auto-fit is active
+  const fitAttrs = isFitActive
+    ? ` data-fit-mode="${el.fitMode}" data-max-font-pt="${el.fontSize}"`
+    : "";
+
+  return `<div style="${outerStyle}"><div${fitAttrs} style="${inner}">${el.content}</div></div>`;
 }
 
 function borderStyle(border?: { color: string; widthMm: number }): string {
@@ -202,6 +213,77 @@ function renderElement(el: ElementDoc): string {
   return `${open}${elementHtml}${close}`;
 }
 
+// ─── Fit script ──────────────────────────────────────────────────────────────
+
+const FIT_TEXT_SCRIPT = `
+<script>
+(function() {
+  function fit(el) {
+    var mode = el.getAttribute('data-fit-mode');
+    var maxPt = parseFloat(el.getAttribute('data-max-font-pt') || '10');
+    var maxPx = maxPt * 96 / 72;
+    var boxW = el.offsetWidth;
+    var boxH = el.offsetHeight;
+    if (boxW <= 0 || boxH <= 0) return;
+    var lo = 4;
+    var hi = mode === 'fill' ? Math.max(maxPx, 200) : maxPx;
+    var measureEl = document.createElement('span');
+    var style = window.getComputedStyle(el);
+    measureEl.style.position = 'fixed';
+    measureEl.style.visibility = 'hidden';
+    measureEl.style.whiteSpace = mode === 'fill' ? 'nowrap' : 'normal';
+    measureEl.style.maxWidth = mode === 'fill' ? '' : boxW + 'px';
+    measureEl.style.fontFamily = style.fontFamily;
+    measureEl.style.fontWeight = style.fontWeight;
+    measureEl.style.fontStyle = style.fontStyle;
+    measureEl.style.letterSpacing = style.letterSpacing;
+    measureEl.style.lineHeight = style.lineHeight;
+    measureEl.style.textTransform = style.textTransform;
+    measureEl.textContent = el.textContent || '';
+    document.body.appendChild(measureEl);
+    for (var i = 0; i < 20; i++) {
+      var mid = (lo + hi) / 2;
+      measureEl.style.fontSize = mid + 'px';
+      if (measureEl.offsetWidth <= boxW && measureEl.offsetHeight <= boxH) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    measureEl.remove();
+    el.style.fontSize = lo + 'px';
+    if (mode === 'fill') el.style.whiteSpace = 'nowrap';
+  }
+  function runFit() {
+    var els = document.querySelectorAll('[data-fit-mode]');
+    for (var i = 0; i < els.length; i++) fit(els[i]);
+    // Signal completion for html2canvas wait
+    document.body.setAttribute('data-fit-done', '1');
+  }
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(runFit);
+  } else if (document.readyState === 'complete') {
+    runFit();
+  } else {
+    window.addEventListener('load', runFit);
+  }
+})();
+</script>
+`;
+
+/** Returns true if any text element in the doc uses a non-fixed fitMode. */
+function docHasFitElements(doc: TemplateDoc): boolean {
+  for (const page of doc.pages) {
+    for (const el of page.elements) {
+      if (el.type === "text") {
+        const mode = (el as TextElement).fitMode;
+        if (mode && mode !== "fixed") return true;
+      }
+    }
+  }
+  return false;
+}
+
 // ─── Page renderer ────────────────────────────────────────────────────────────
 
 function renderPage(page: PageDoc): string {
@@ -259,6 +341,9 @@ export function templateDocToHtml(doc: TemplateDoc, opts?: { customFonts?: Custo
   const prefixCss = [googleImports, fontFaceCss].filter(Boolean).join("\n");
   const styleBlock = prefixCss ? `${prefixCss}\n${GLOBAL_CSS}` : GLOBAL_CSS;
 
+  // Only emit the fit script when at least one element needs it
+  const fitScript = docHasFitElements(doc) ? FIT_TEXT_SCRIPT : "";
+
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -267,6 +352,6 @@ export function templateDocToHtml(doc: TemplateDoc, opts?: { customFonts?: Custo
 </head>
 <body>
 ${pages}
-</body>
+${fitScript}</body>
 </html>`;
 }

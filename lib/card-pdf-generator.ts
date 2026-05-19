@@ -44,6 +44,21 @@ export async function generateCardPdf(
 
     if (doc.fonts && doc.fonts.ready) await doc.fonts.ready;
 
+    // If the template contains auto-fit text elements, wait for the fit script
+    // to complete (it runs after fonts.ready and sets data-fit-done on body).
+    if (doc.querySelector('[data-fit-mode]')) {
+      await new Promise<void>((resolve) => {
+        if (doc.body.getAttribute('data-fit-done') === '1') return resolve();
+        const interval = setInterval(() => {
+          if (doc.body.getAttribute('data-fit-done') === '1') {
+            clearInterval(interval);
+            resolve();
+          }
+        }, 50);
+        setTimeout(() => { clearInterval(interval); resolve(); }, 3000);
+      });
+    }
+
     const pages = Array.from(doc.querySelectorAll<HTMLElement>("section.page"));
     if (pages.length === 0) {
       throw new Error('Aucune <section class="page"> trouvée dans le template.');
