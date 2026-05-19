@@ -835,53 +835,46 @@ function EditorInner({ templateId }: { templateId: number | null }) {
   // Uses pxPerMmRef so pointer callbacks always see the current zoom without stale closure issues.
   const handleRulerPointerDown = useCallback(
     (axis: "h" | "v") => (e: React.PointerEvent) => {
-      e.currentTarget.setPointerCapture(e.pointerId);
+      e.preventDefault();
       const id = `guide_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-      dragGuideRef.current = { axis, id, committed: false };
 
-      const onMove = (ev: PointerEvent) => {
+      const positionFromEvent = (clientX: number, clientY: number): number | null => {
         const container = canvasContainerRef.current;
-        if (!container || !dragGuideRef.current) return;
+        if (!container) return null;
         const rect = container.getBoundingClientRect();
         const px = pxPerMmRef.current;
-        const posMm =
-          axis === "h"
-            ? (ev.clientY - rect.top) / px
-            : (ev.clientX - rect.left) / px;
+        return axis === "h" ? (clientY - rect.top) / px : (clientX - rect.left) / px;
+      };
 
-        if (!dragGuideRef.current.committed) {
-          dragGuideRef.current.committed = true;
-          setGuides((prev) => [...prev, { id, axis, positionMm: posMm }]);
-        } else {
-          setGuides((prev) =>
-            prev.map((g) => (g.id === id ? { ...g, positionMm: posMm } : g))
-          );
-        }
+      // Commit immediately so user gets visual feedback even on a quick click
+      const initialPos = positionFromEvent(e.clientX, e.clientY) ?? 0;
+      dragGuideRef.current = { axis, id, committed: true };
+      setGuides((prev) => [...prev, { id, axis, positionMm: initialPos }]);
+
+      const onMove = (ev: PointerEvent) => {
+        if (!dragGuideRef.current) return;
+        const posMm = positionFromEvent(ev.clientX, ev.clientY);
+        if (posMm == null) return;
+        setGuides((prev) =>
+          prev.map((g) => (g.id === id ? { ...g, positionMm: posMm } : g))
+        );
       };
 
       const onUp = (ev: PointerEvent) => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
         if (!dragGuideRef.current) return;
-        const container = canvasContainerRef.current;
-        if (container) {
-          const rect = container.getBoundingClientRect();
-          const px = pxPerMmRef.current;
-          const posMm =
-            axis === "h"
-              ? (ev.clientY - rect.top) / px
-              : (ev.clientX - rect.left) / px;
-          const limit = axis === "h" ? currentPage!.heightMm : currentPage!.widthMm;
-          // Discard if dropped outside canvas bounds
-          if (posMm < 0 || posMm > limit) {
-            setGuides((prev) => prev.filter((g) => g.id !== id));
-          }
+        const posMm = positionFromEvent(ev.clientX, ev.clientY);
+        const limit = axis === "h" ? currentPage!.heightMm : currentPage!.widthMm;
+        // Discard if released outside canvas bounds (back-onto-ruler delete)
+        if (posMm == null || posMm < 0 || posMm > limit) {
+          setGuides((prev) => prev.filter((g) => g.id !== id));
         }
         dragGuideRef.current = null;
       };
 
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
+      document.addEventListener("pointermove", onMove);
+      document.addEventListener("pointerup", onUp);
     },
     [currentPage] // eslint-disable-line react-hooks/exhaustive-deps
   );
