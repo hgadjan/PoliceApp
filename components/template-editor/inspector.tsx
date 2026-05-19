@@ -142,16 +142,19 @@ function AssetPickerModal({
 
 const SYSTEM_FONTS = [
   { value: "system-ui", label: "System UI" },
-  { value: "Inter", label: "Inter" },
   { value: "Arial", label: "Arial" },
   { value: "Helvetica", label: "Helvetica" },
   { value: "Georgia", label: "Georgia" },
   { value: "Times New Roman", label: "Times New Roman" },
   { value: "Courier New", label: "Courier New" },
-  { value: "JetBrains Mono", label: "JetBrains Mono" },
 ];
 
-const GOOGLE_FONT_ITEMS = GOOGLE_FONTS.map((f) => ({ value: f.family, label: f.family }));
+// Filter out any Google Font that's also in SYSTEM_FONTS to avoid Mantine
+// "Duplicate options" runtime error.
+const SYSTEM_FONT_VALUES = new Set(SYSTEM_FONTS.map((f) => f.value));
+const GOOGLE_FONT_ITEMS = GOOGLE_FONTS
+  .filter((f) => !SYSTEM_FONT_VALUES.has(f.family))
+  .map((f) => ({ value: f.family, label: f.family }));
 
 /** Grouped data for the "Cacher si vide" Select — Mantine 9 requires
  *  either all-flat items or all-grouped {group, items} entries. */
@@ -174,15 +177,21 @@ function TextProps({
   onUpdate: (p: Partial<TextElement>) => void;
   customFonts?: CustomFont[];
 }) {
+  // Dedupe customFonts against system + Google to prevent Mantine "Duplicate
+  // options" runtime errors when a user uploads a font that shares a family
+  // name with one already in the system or Google list.
+  const builtInNames = new Set<string>([
+    ...SYSTEM_FONTS.map((f) => f.value),
+    ...GOOGLE_FONT_ITEMS.map((f) => f.value),
+  ]);
+  const customFontItems = customFonts
+    .filter((f) => !builtInNames.has(f.familyName))
+    .map((f) => ({ value: f.familyName, label: f.familyName }));
+
   const fontData = [
     { group: "Système", items: SYSTEM_FONTS },
-    ...(customFonts.length > 0
-      ? [
-          {
-            group: "Personnalisées",
-            items: customFonts.map((f) => ({ value: f.familyName, label: f.familyName })),
-          },
-        ]
+    ...(customFontItems.length > 0
+      ? [{ group: "Personnalisées", items: customFontItems }]
       : []),
     { group: "Google Fonts", items: GOOGLE_FONT_ITEMS },
   ];
