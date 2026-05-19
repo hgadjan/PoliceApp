@@ -69,7 +69,7 @@ export function reducer(state: EditorState, action: Action): EditorState {
       return { ...state, crop: inscribe3by4(action.stageWidth, action.stageHeight) };
 
     case "reset":
-      return INITIAL_STATE;
+      return { ...INITIAL_STATE, crop: { ...INITIAL_STATE.crop } };
   }
 }
 
