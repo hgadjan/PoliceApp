@@ -1,30 +1,34 @@
 "use client";
 import { useState } from "react";
 import { Box, Text, FileButton, Group, Avatar, Button } from "@mantine/core";
-import { IconCamera, IconUpload } from "@tabler/icons-react";
+import { IconCamera, IconUpload, IconAdjustmentsAlt } from "@tabler/icons-react";
 import { agentsApi } from "@/lib/api/agents";
-import { notifications } from "@mantine/notifications";
+import { PhotoEditorModal } from "./photo-editor/photo-editor-modal";
 
 interface Props { matricule: string; initialPath: string | null; }
+
 export function PhotoUpload({ matricule, initialPath }: Props) {
   const [path, setPath] = useState<string | null>(initialPath);
-  const [preview, setPreview] = useState<string | null>(initialPath ? agentsApi.photoUrl(matricule) : null);
-  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<string | null>(
+    initialPath ? agentsApi.photoUrl(matricule) : null
+  );
+  const [editorSource, setEditorSource] = useState<File | string | null>(null);
 
-  const handleFile = async (file: File | null) => {
+  const handleFile = (file: File | null) => {
     if (!file) return;
-    setBusy(true);
-    try {
-      const res = await agentsApi.uploadPhoto(matricule, file);
-      setPath(res.photo_path);
-      setPreview(`${agentsApi.photoUrl(matricule)}?t=${Date.now()}`);
-      notifications.show({ color: "green", message: "Photo téléversée" });
-    } catch (e: unknown) {
-      notifications.show({ color: "red", message: e instanceof Error ? e.message : "Erreur" });
-    } finally { setBusy(false); }
+    setEditorSource(file);
   };
 
-  // suppress unused warning
+  const handleEditExisting = () => {
+    setEditorSource(agentsApi.photoUrl(matricule));
+  };
+
+  const handleSaved = () => {
+    // The editor uploaded the file itself — refresh the preview with a cache-bust.
+    setPath(matricule);
+    setPreview(`${agentsApi.photoUrl(matricule)}?t=${Date.now()}`);
+  };
+
   void path;
 
   return (
@@ -35,12 +39,37 @@ export function PhotoUpload({ matricule, initialPath }: Props) {
         </Avatar>
         <Box style={{ flex: 1 }}>
           <Text size="sm" fw={500} mb={6}>Photo de l&apos;agent</Text>
-          <FileButton onChange={handleFile} accept="image/jpeg,image/png,image/webp">
-            {(props) => <Button {...props} leftSection={<IconUpload size={14} />} loading={busy} variant="default">Choisir un fichier</Button>}
-          </FileButton>
+          <Group gap="xs">
+            <FileButton onChange={handleFile} accept="image/jpeg,image/png,image/webp">
+              {(props) => (
+                <Button {...props} leftSection={<IconUpload size={14} />} variant="default">
+                  Choisir un fichier
+                </Button>
+              )}
+            </FileButton>
+            {preview && (
+              <Button
+                variant="default"
+                leftSection={<IconAdjustmentsAlt size={14} />}
+                onClick={handleEditExisting}
+              >
+                Éditer
+              </Button>
+            )}
+          </Group>
           <Text size="xs" c="dimmed" mt={6}>JPG, PNG ou WebP, max 5 MB.</Text>
         </Box>
       </Group>
+
+      {editorSource !== null && (
+        <PhotoEditorModal
+          opened={true}
+          onClose={() => setEditorSource(null)}
+          source={editorSource}
+          matricule={matricule}
+          onSaved={handleSaved}
+        />
+      )}
     </Box>
   );
 }
