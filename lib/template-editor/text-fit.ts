@@ -109,3 +109,69 @@ export function makeCanvasMeasurer(opts: {
     return { width: maxWidth, height };
   };
 }
+
+/**
+ * Build a DOM-based measurer. Creates a hidden span with the actual CSS
+ * properties that will be applied to the rendered element, then reads
+ * offsetWidth/offsetHeight after browser layout. The most reliable measurement
+ * because it IS what the browser renders.
+ *
+ * Returns a function with a `.cleanup()` method — call it when done.
+ *
+ * Note: this is slower than canvas measurement (each call triggers layout),
+ * so use it for a final verification step, not the inner binary search loop.
+ */
+export function makeDomMeasurer(opts: {
+  text: string;
+  fontFamily: string;
+  fontWeight: number;
+  italic?: boolean;
+  letterSpacing?: number; // em
+  lineHeight?: number; // unitless multiplier
+  wrap: boolean;
+  boxWidth: number;
+}) {
+  if (typeof document === "undefined") {
+    const fn = (fontPx: number) => ({
+      width: opts.text.length * fontPx * 0.5,
+      height: fontPx * 1.2,
+    });
+    return Object.assign(fn, { cleanup: () => {} });
+  }
+
+  const span = document.createElement("span");
+  span.style.cssText = [
+    "position: fixed",
+    "visibility: hidden",
+    "top: 0",
+    "left: 0",
+    "pointer-events: none",
+    "display: inline-block",
+    `font-family: ${opts.fontFamily}, sans-serif`,
+    `font-weight: ${opts.fontWeight}`,
+    `font-style: ${opts.italic ? "italic" : "normal"}`,
+    `letter-spacing: ${opts.letterSpacing ?? 0}em`,
+    `line-height: ${opts.lineHeight ?? 1.2}`,
+    `white-space: ${opts.wrap ? "normal" : "nowrap"}`,
+    opts.wrap ? `max-width: ${opts.boxWidth}px` : "",
+  ]
+    .filter(Boolean)
+    .join("; ");
+  span.textContent = opts.text;
+  document.body.appendChild(span);
+
+  const fn = (fontPx: number) => {
+    span.style.fontSize = `${fontPx}px`;
+    return { width: span.offsetWidth, height: span.offsetHeight };
+  };
+
+  return Object.assign(fn, {
+    cleanup: () => {
+      try {
+        document.body.removeChild(span);
+      } catch {
+        // already removed
+      }
+    },
+  });
+}

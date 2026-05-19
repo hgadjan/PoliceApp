@@ -218,67 +218,35 @@ function renderElement(el: ElementDoc): string {
 const FIT_TEXT_SCRIPT = `
 <script>
 (function() {
-  var canvas = document.createElement('canvas');
-  var ctx = canvas.getContext('2d');
+  // DOM-based measurement — creates a hidden span with the same CSS as the
+  // target element and reads its offsetWidth/Height. This IS what the
+  // browser will render, so the measurement matches the rendering exactly.
 
-  function glyphHeight(text, fontPx) {
-    var m = ctx.measureText(text);
-    if (typeof m.actualBoundingBoxAscent === 'number' && typeof m.actualBoundingBoxDescent === 'number') {
-      var h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
-      if (h > 0) return h;
+  function makeMeasurer(srcEl, wrap, boxW) {
+    var style = window.getComputedStyle(srcEl);
+    var span = document.createElement('span');
+    span.style.position = 'fixed';
+    span.style.visibility = 'hidden';
+    span.style.top = '0';
+    span.style.left = '0';
+    span.style.pointerEvents = 'none';
+    span.style.display = 'inline-block';
+    span.style.fontFamily = style.fontFamily;
+    span.style.fontWeight = style.fontWeight;
+    span.style.fontStyle = style.fontStyle;
+    span.style.letterSpacing = style.letterSpacing;
+    span.style.lineHeight = style.lineHeight;
+    span.style.textTransform = style.textTransform;
+    span.style.whiteSpace = wrap ? 'normal' : 'nowrap';
+    if (wrap) span.style.maxWidth = boxW + 'px';
+    span.textContent = srcEl.textContent || '';
+    document.body.appendChild(span);
+    function measure(fontPx) {
+      span.style.fontSize = fontPx + 'px';
+      return { width: span.offsetWidth, height: span.offsetHeight };
     }
-    return fontPx * 0.95;
-  }
-
-  function measureSingle(text, fontPx, fontStr, letterSpacingEm) {
-    ctx.font = fontStr;
-    var m = ctx.measureText(text);
-    var spacing = (letterSpacingEm || 0) * fontPx * Math.max(0, text.length - 1);
-    return { width: m.width + Math.max(0, spacing), height: glyphHeight(text, fontPx) };
-  }
-
-  function measureWrap(text, fontPx, fontStr, letterSpacingEm, lineHeight, boxW) {
-    ctx.font = fontStr;
-    var words = text.split(/\\s+/);
-    var line = '';
-    var lines = 0;
-    var maxWidth = 0;
-    for (var i = 0; i < words.length; i++) {
-      var w = words[i];
-      var tryLine = line ? (line + ' ' + w) : w;
-      var m = ctx.measureText(tryLine);
-      var spacing = (letterSpacingEm || 0) * fontPx * Math.max(0, tryLine.length - 1);
-      var widthWithSpacing = m.width + spacing;
-      if (widthWithSpacing > boxW && line) {
-        lines++;
-        maxWidth = Math.max(maxWidth, ctx.measureText(line).width);
-        line = w;
-      } else {
-        line = tryLine;
-      }
-    }
-    if (line) {
-      lines++;
-      maxWidth = Math.max(maxWidth, ctx.measureText(line).width);
-    }
-    var lineH = (lineHeight || 1.2) * fontPx;
-    var lastH = glyphHeight(text, fontPx);
-    var height = lines > 0 ? (lines - 1) * lineH + lastH : 0;
-    return { width: maxWidth, height: height };
-  }
-
-  function parseLetterSpacingEm(cssValue, fontPx) {
-    if (!cssValue || cssValue === 'normal') return 0;
-    var num = parseFloat(cssValue);
-    if (cssValue.indexOf('em') >= 0) return num;
-    return num / fontPx; // px to em
-  }
-
-  function parseLineHeight(cssValue, fontPx) {
-    if (!cssValue || cssValue === 'normal') return 1.2;
-    var num = parseFloat(cssValue);
-    if (cssValue.indexOf('px') >= 0) return num / fontPx;
-    return num;
+    measure.cleanup = function() { try { document.body.removeChild(span); } catch (e) {} };
+    return measure;
   }
 
   function fit(el) {
@@ -289,51 +257,24 @@ const FIT_TEXT_SCRIPT = `
     var boxH = el.offsetHeight;
     if (boxW <= 0 || boxH <= 0) return;
 
-    var style = window.getComputedStyle(el);
-    var fontFamily = style.fontFamily;
-    var fontWeight = style.fontWeight;
-    var fontStyle = style.fontStyle;
-    var letterSpacingEm = parseLetterSpacingEm(style.letterSpacing, maxPx);
-    var lineHeight = parseLineHeight(style.lineHeight, maxPx);
-    var text = el.textContent || '';
     var wrap = mode !== 'fill';
+    var measure = makeMeasurer(el, wrap, boxW);
+
+    var SAFETY_W = boxW * 0.98;
+    var SAFETY_H = boxH * 0.98;
 
     var lo = 4;
     var hi = mode === 'fill' ? Math.max(maxPx, 200) : maxPx;
     for (var i = 0; i < 20; i++) {
       var mid = (lo + hi) / 2;
-      var fontStr = fontStyle + ' ' + fontWeight + ' ' + mid + 'px ' + fontFamily;
-      var m = wrap
-        ? measureWrap(text, mid, fontStr, letterSpacingEm, lineHeight, boxW)
-        : measureSingle(text, mid, fontStr, letterSpacingEm);
-      if (m.width <= boxW && m.height <= boxH) lo = mid;
+      var m = measure(mid);
+      if (m.width <= SAFETY_W && m.height <= SAFETY_H) lo = mid;
       else hi = mid;
     }
 
-    // Safety net: verify the chosen size really fits and scale down if not.
-    var SAFETY = 0.99;
-    var verifyStr = fontStyle + ' ' + fontWeight + ' ' + lo + 'px ' + fontFamily;
-    var verifyM = wrap
-      ? measureWrap(text, lo, verifyStr, letterSpacingEm, lineHeight, boxW)
-      : measureSingle(text, lo, verifyStr, letterSpacingEm);
-    if (verifyM.width > boxW * SAFETY) {
-      lo = lo * (boxW * SAFETY) / verifyM.width;
-    }
-    if (verifyM.height > boxH * SAFETY) {
-      lo = Math.min(lo, lo * (boxH * SAFETY) / verifyM.height);
-    }
-
     el.style.fontSize = lo + 'px';
-    // Constrain line-height so the rendered line-box matches the glyph height.
-    var finalFontStr = fontStyle + ' ' + fontWeight + ' ' + lo + 'px ' + fontFamily;
-    if (mode === 'fill') {
-      var finalH = measureSingle(text, lo, finalFontStr, letterSpacingEm).height;
-      el.style.lineHeight = (finalH / lo) + '';
-      el.style.whiteSpace = 'nowrap';
-    } else {
-      var capLH = boxH / lo;
-      if (capLH < lineHeight) el.style.lineHeight = capLH + '';
-    }
+    if (mode === 'fill') el.style.whiteSpace = 'nowrap';
+    measure.cleanup();
   }
 
   function runFit() {

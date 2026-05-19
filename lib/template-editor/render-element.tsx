@@ -16,7 +16,7 @@ import type {
   ElementDoc,
 } from "@/types/template-editor";
 import { mmToPx, ptToPx } from "@/lib/template-editor/coords";
-import { fitFontSize, makeCanvasMeasurer } from "@/lib/template-editor/text-fit";
+import { fitFontSize, makeCanvasMeasurer, makeDomMeasurer } from "@/lib/template-editor/text-fit";
 import { templatesApi } from "@/lib/api/templates";
 import { substituteVariables } from "@/lib/template-engine";
 import type Konva from "konva";
@@ -119,18 +119,29 @@ export function RenderText({
       measure,
     });
 
-    // Safety net: in some cases the canvas measureText width is slightly
-    // narrower than Konva's actual rendered width (font fallbacks, hinting,
-    // letter-spacing edge cases). Verify and scale the font down to fit if
-    // needed, never up. Apply a small safety margin too.
-    const SAFETY = 0.99;
-    const verify = measure(effectiveFontPx);
-    if (verify.width > w * SAFETY) {
-      effectiveFontPx = effectiveFontPx * (w * SAFETY) / verify.width;
+    // Final verification with a real DOM span — this is exactly what the
+    // browser will render, so it catches divergence between canvas
+    // measureText and Konva's actual rendering. Scale fontPx down if the
+    // DOM measurement says it overflows.
+    const SAFETY = 0.98;
+    const domMeasure = makeDomMeasurer({
+      text: displayText,
+      fontFamily: el.fontFamily,
+      fontWeight: el.fontWeight,
+      italic: el.italic,
+      letterSpacing: el.letterSpacing,
+      lineHeight: el.lineHeight ?? 1.2,
+      wrap: !isFill,
+      boxWidth: w,
+    });
+    const domVerify = domMeasure(effectiveFontPx);
+    if (domVerify.width > w * SAFETY) {
+      effectiveFontPx = effectiveFontPx * (w * SAFETY) / domVerify.width;
     }
-    if (verify.height > h * SAFETY) {
-      effectiveFontPx = Math.min(effectiveFontPx, effectiveFontPx * (h * SAFETY) / verify.height);
+    if (domVerify.height > h * SAFETY) {
+      effectiveFontPx = Math.min(effectiveFontPx, effectiveFontPx * (h * SAFETY) / domVerify.height);
     }
+    domMeasure.cleanup();
 
     // Constrain line-height so the rendered line-box matches the glyph
     // height (no leading padding that would overflow the box).
