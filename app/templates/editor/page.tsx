@@ -63,6 +63,8 @@ import { useHistory } from "@/lib/template-editor/use-history";
 import { useAgents } from "@/hooks/use-agents";
 import { buildTemplateVars } from "@/lib/template-engine";
 import type { TemplateVars } from "@/lib/template-engine";
+import { TEMPLATE_PRESETS } from "@/lib/template-editor/presets";
+import type { TemplatePreset } from "@/lib/template-editor/presets";
 
 const EditorCanvas = dynamic(
   () => import("@/components/template-editor/editor-canvas").then((m) => m.EditorCanvas),
@@ -252,6 +254,67 @@ function SaveNameModal({
   );
 }
 
+// ── Preset Picker Modal ──
+
+function PresetPickerModal({
+  opened,
+  onClose,
+  onSelect,
+}: {
+  opened: boolean;
+  onClose: () => void;
+  onSelect: (preset: TemplatePreset | null) => void;
+}) {
+  return (
+    <Modal
+      opened={opened}
+      onClose={() => onSelect(null)}
+      title="Choisir un modèle de départ"
+      size="md"
+      closeOnClickOutside={false}
+      closeOnEscape={false}
+      withCloseButton={false}
+    >
+      <Stack gap="md">
+        <Text size="sm" c="dimmed">
+          Sélectionnez un modèle pour démarrer ou commencez avec un document vide.
+        </Text>
+        <Stack gap="xs">
+          {TEMPLATE_PRESETS.map((preset) => (
+            <Box
+              key={preset.id}
+              style={{
+                padding: "10px 14px",
+                borderRadius: 8,
+                border: "1px solid var(--mantine-color-gray-3)",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+              }}
+              onClick={() => onSelect(preset)}
+              onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--mantine-color-gray-0)"; }}
+              onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = ""; }}
+            >
+              <Text style={{ fontSize: 28, lineHeight: 1 }}>{preset.thumbnail ?? "📄"}</Text>
+              <Box style={{ flex: 1 }}>
+                <Text size="sm" fw={600}>{preset.name}</Text>
+                <Text size="xs" c="dimmed">{preset.description}</Text>
+              </Box>
+            </Box>
+          ))}
+        </Stack>
+        <Divider />
+        <Group justify="flex-end">
+          <Button variant="default" onClick={() => onSelect(null)}>
+            Commencer vide
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
 // ── Zoom Controls ──
 
 function ZoomControls({
@@ -370,6 +433,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [noJson, setNoJson] = useState(false);
   const [saveModalOpen, { open: openSaveModal, close: closeSaveModal }] = useDisclosure();
+  const [presetModalOpen, setPresetModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isPdfGenerating, setIsPdfGenerating] = useState(false);
   const [zoom, setZoom] = useState(1.0);
@@ -468,6 +532,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
       setCurrentPageId(d.pages[0].id);
       setNoJson(false);
       setDocReady(true);
+      setPresetModalOpen(true);
       return;
     }
     if (!existingTemplate) return;
@@ -1033,6 +1098,18 @@ function EditorInner({ templateId }: { templateId: number | null }) {
     }
   }, [doc, currentPage]);
 
+  const handlePresetSelect = useCallback((preset: TemplatePreset | null) => {
+    setPresetModalOpen(false);
+    if (preset) {
+      // Deep-clone to avoid sharing object references between multiple uses
+      const cloned: typeof preset.doc = JSON.parse(JSON.stringify(preset.doc));
+      reset(cloned);
+      setCurrentPageId(cloned.pages[0]?.id ?? "");
+      setSelectedIds([]);
+    }
+    // If null (blank), keep the newTemplate() that was already set
+  }, [reset]);
+
   const hasTextSelected = singleSelectedElement?.type === "text";
   const pxPerMm = BASE_PX_PER_MM * zoom;
   // Keep the ref in sync so drag callbacks always have the latest value
@@ -1403,6 +1480,13 @@ function EditorInner({ templateId }: { templateId: number | null }) {
         opened={saveModalOpen}
         onClose={closeSaveModal}
         onSave={(nom) => doSave(nom)}
+      />
+
+      {/* Preset picker modal (shown on new template creation) */}
+      <PresetPickerModal
+        opened={presetModalOpen}
+        onClose={() => setPresetModalOpen(false)}
+        onSelect={handlePresetSelect}
       />
     </AppShell>
   );

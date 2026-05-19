@@ -29,6 +29,8 @@ interface BaseElement {
   locked?: boolean;
   visible?: boolean;
   zIndex?: number;
+  /** When set, the element is hidden if showIf.variable resolves to an empty string. */
+  showIf?: { variable: string };
 }
 
 export interface TextElement extends BaseElement {

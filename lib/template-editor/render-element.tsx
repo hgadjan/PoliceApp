@@ -470,6 +470,11 @@ export function RenderElement({
 }: { el: ElementDoc } & ElementRenderProps) {
   if (el.visible === false) return null;
 
+  if (el.showIf && previewVars) {
+    const val = previewVars[el.showIf.variable] ?? "";
+    if (val.trim() === "") return null;
+  }
+
   const shared: ElementRenderProps = {
     pxPerMm,
     draggable,

@@ -57,6 +57,7 @@ import type {
 import { useTemplateAssets } from "@/hooks/use-templates";
 import { templatesApi } from "@/lib/api/templates";
 import type { CustomFont } from "@/lib/template-editor/fonts";
+import { TEMPLATE_VARIABLES } from "@/lib/template-editor/variables";
 import { LayersPanel } from "./layers-panel";
 import { IconStack2 } from "@tabler/icons-react";
 
@@ -662,6 +663,23 @@ function LayerTab({
         label="Visible"
         checked={el.visible !== false}
         onChange={(e) => onUpdate({ visible: e.currentTarget.checked })}
+      />
+      <Divider />
+      <Text size="xs" c="dimmed" tt="uppercase" fw={600}>
+        Affichage conditionnel
+      </Text>
+      <Select
+        label="Cacher si vide"
+        placeholder="(jamais cacher)"
+        clearable
+        value={el.showIf?.variable ?? null}
+        onChange={(v) => onUpdate({ showIf: v ? { variable: v } : undefined })}
+        data={TEMPLATE_VARIABLES.map((tv) => ({
+          value: tv.key,
+          label: `${tv.label} (${tv.key})`,
+          group: tv.group,
+        }))}
+        size="xs"
       />
     </Stack>
   );

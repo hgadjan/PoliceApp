@@ -176,18 +176,29 @@ function renderLine(el: LineElement): string {
 }
 
 function renderElement(el: ElementDoc): string {
+  let elementHtml: string;
   switch (el.type) {
     case "text":
-      return renderText(el as TextElement);
+      elementHtml = renderText(el as TextElement);
+      break;
     case "image":
-      return renderImage(el as ImageElement);
+      elementHtml = renderImage(el as ImageElement);
+      break;
     case "photo":
-      return renderPhoto(el as PhotoPlaceholder);
+      elementHtml = renderPhoto(el as PhotoPlaceholder);
+      break;
     case "rect":
-      return renderRect(el as RectElement);
+      elementHtml = renderRect(el as RectElement);
+      break;
     case "line":
-      return renderLine(el as LineElement);
+      elementHtml = renderLine(el as LineElement);
+      break;
+    default:
+      return "";
   }
+  const open = el.showIf ? `{{#if ${el.showIf.variable}}}` : "";
+  const close = el.showIf ? `{{/if}}` : "";
+  return `${open}${elementHtml}${close}`;
 }
 
 // ─── Page renderer ────────────────────────────────────────────────────────────

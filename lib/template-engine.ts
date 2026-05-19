@@ -70,6 +70,15 @@ export function buildTemplateVars(
 
 export function substituteVariables(html: string, vars: Record<string, string>): string {
   let result = html;
+  // Pass 0 (NEW): {{#if var}}...{{/if}} blocks
+  // Removes the entire block (including delimiters) if var is empty.
+  result = result.replace(
+    /\{\{\s*#if\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}([\s\S]*?)\{\{\s*\/if\s*\}\}/g,
+    (_match, varName, inner) => {
+      const val = Object.prototype.hasOwnProperty.call(vars, varName) ? vars[varName] : "";
+      return String(val).trim() !== "" ? inner : "";
+    }
+  );
   // 1. {{ var }}
   result = result.replace(/\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/g, (match, name) => {
     return Object.prototype.hasOwnProperty.call(vars, name) ? vars[name] : match;
