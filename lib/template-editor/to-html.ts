@@ -309,18 +309,28 @@ const FIT_TEXT_SCRIPT = `
       if (m.width <= boxW && m.height <= boxH) lo = mid;
       else hi = mid;
     }
+
+    // Safety net: verify the chosen size really fits and scale down if not.
+    var SAFETY = 0.99;
+    var verifyStr = fontStyle + ' ' + fontWeight + ' ' + lo + 'px ' + fontFamily;
+    var verifyM = wrap
+      ? measureWrap(text, lo, verifyStr, letterSpacingEm, lineHeight, boxW)
+      : measureSingle(text, lo, verifyStr, letterSpacingEm);
+    if (verifyM.width > boxW * SAFETY) {
+      lo = lo * (boxW * SAFETY) / verifyM.width;
+    }
+    if (verifyM.height > boxH * SAFETY) {
+      lo = Math.min(lo, lo * (boxH * SAFETY) / verifyM.height);
+    }
+
     el.style.fontSize = lo + 'px';
-    // Prevent the rendered line-box from overflowing the box: the search
-    // used the tight glyph height, but the browser's default line-height
-    // adds leading. Set line-height to match the glyph height so the
-    // line-box equals the visible text.
+    // Constrain line-height so the rendered line-box matches the glyph height.
     var finalFontStr = fontStyle + ' ' + fontWeight + ' ' + lo + 'px ' + fontFamily;
     if (mode === 'fill') {
       var finalH = measureSingle(text, lo, finalFontStr, letterSpacingEm).height;
       el.style.lineHeight = (finalH / lo) + '';
       el.style.whiteSpace = 'nowrap';
     } else {
-      // shrink/wrap: clamp line-height so multiple lines stay in the box
       var capLH = boxH / lo;
       if (capLH < lineHeight) el.style.lineHeight = capLH + '';
     }

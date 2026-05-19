@@ -118,18 +118,26 @@ export function RenderText({
       wrap: !isFill,
       measure,
     });
-    // To prevent the rendered line-box from overflowing (the binary search
-    // used the tight glyph height, but Konva's default line-height = 1.2
-    // would make the line-box larger than the box), constrain line-height
-    // so the line-box matches the actual glyph height at the chosen fontPx.
+
+    // Safety net: in some cases the canvas measureText width is slightly
+    // narrower than Konva's actual rendered width (font fallbacks, hinting,
+    // letter-spacing edge cases). Verify and scale the font down to fit if
+    // needed, never up. Apply a small safety margin too.
+    const SAFETY = 0.99;
+    const verify = measure(effectiveFontPx);
+    if (verify.width > w * SAFETY) {
+      effectiveFontPx = effectiveFontPx * (w * SAFETY) / verify.width;
+    }
+    if (verify.height > h * SAFETY) {
+      effectiveFontPx = Math.min(effectiveFontPx, effectiveFontPx * (h * SAFETY) / verify.height);
+    }
+
+    // Constrain line-height so the rendered line-box matches the glyph
+    // height (no leading padding that would overflow the box).
     const finalMetrics = measure(effectiveFontPx);
     if (isFill) {
-      // Single line: line-box = glyph height
       effectiveLineHeight = Math.max(0.1, finalMetrics.height / effectiveFontPx);
     } else {
-      // Multi-line: cap line-height so the total wrapped height fits the box
-      // (the search already considered line-height for wrap counting, but
-      // browser may still render a touch taller; clamp to be safe)
       effectiveLineHeight = Math.min(el.lineHeight ?? 1.2, h / Math.max(effectiveFontPx, 1));
     }
   }
