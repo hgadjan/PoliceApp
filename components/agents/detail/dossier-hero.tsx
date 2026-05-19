@@ -35,14 +35,21 @@ export function DossierHero({
   onRegenerate,
   regenerating,
 }: Props) {
-  const photoSrc = agent.photo_path ? agentsApi.photoUrl(agent.matricule) : null;
   const dossierNum = `DOSS-${agent.matricule}-PN`;
   const filedOn = agent.created_at ? dayjs(agent.created_at).format("DD.MM.YYYY") : "—";
 
   const [editorOpen, setEditorOpen] = useState(false);
+  const [photoCacheBust, setPhotoCacheBust] = useState(0);
   const queryClient = useQueryClient();
 
+  const photoSrc = agent.photo_path
+    ? photoCacheBust > 0
+      ? `${agentsApi.photoUrl(agent.matricule)}?t=${photoCacheBust}`
+      : agentsApi.photoUrl(agent.matricule)
+    : null;
+
   const handlePhotoSaved = () => {
+    setPhotoCacheBust(Date.now());
     queryClient.invalidateQueries({ queryKey: ["agent", agent.id] });
     queryClient.invalidateQueries({ queryKey: ["agents"] });
   };
