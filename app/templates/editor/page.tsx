@@ -55,6 +55,8 @@ import { templateDocToHtml } from "@/lib/template-editor/to-html";
 import { Toolbox } from "@/components/template-editor/toolbox";
 import { Inspector } from "@/components/template-editor/inspector";
 import { useTemplate, useCreateTemplate, useUpdateTemplate, useTemplateAssets } from "@/hooks/use-templates";
+import { detectCustomFonts, loadFontsIntoDocument } from "@/lib/template-editor/fonts";
+import type { CustomFont } from "@/lib/template-editor/fonts";
 import { templatesApi } from "@/lib/api/templates";
 import { generateCardPdf, downloadPdf } from "@/lib/card-pdf-generator";
 import { useHistory } from "@/lib/template-editor/use-history";
@@ -407,6 +409,18 @@ function EditorInner({ templateId }: { templateId: number | null }) {
     }
     return null;
   });
+
+  // ── Custom fonts from assets ──
+  const { data: assets } = useTemplateAssets();
+  const customFonts: CustomFont[] = detectCustomFonts(assets);
+  const [fontVersion, setFontVersion] = useState(0);
+  // Stable key for the font list — changes only when the set of font URLs changes
+  const customFontsKey = customFonts.map((f) => f.url).join(",");
+
+  useEffect(() => {
+    if (customFonts.length === 0) return;
+    loadFontsIntoDocument(customFonts).then(() => setFontVersion((v) => v + 1));
+  }, [customFontsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { data: agentsList } = useAgents({ page: 1, page_size: 25 });
   const agentItems = (agentsList?.items ?? []).map((a) => ({
@@ -956,7 +970,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
   // ── Save ──
   const doSave = useCallback(async (nomOverride?: string) => {
     if (!doc) return;
-    const html = templateDocToHtml(doc);
+    const html = templateDocToHtml(doc, { customFonts });
     const jsonStr = JSON.stringify(doc);
 
     try {
@@ -989,7 +1003,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
   // ── Export HTML ──
   const handleExportHtml = useCallback(() => {
     if (!doc) return;
-    const html = templateDocToHtml(doc);
+    const html = templateDocToHtml(doc, { customFonts });
     const blob = new Blob([html], { type: "text/html" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -1006,7 +1020,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
     if (!doc || !currentPage) return;
     try {
       setIsPdfGenerating(true);
-      const html = templateDocToHtml(doc);
+      const html = templateDocToHtml(doc, { customFonts });
       const bytes = await generateCardPdf(html, {
         pageWidthMm: currentPage.widthMm,
         pageHeightMm: currentPage.heightMm,
@@ -1343,7 +1357,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
                     }}
                   >
                     <EditorCanvas
-                      key={currentPage.id}
+                      key={`${currentPage.id}-f${fontVersion}`}
                       page={currentPage}
                       pxPerMm={pxPerMm}
                       selectedIds={selectedIds}
@@ -1379,6 +1393,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
             onUpdateElement={updateElement}
             onReorderElements={reorderElements}
             previewMode={previewMode === "preview" || previewMode === "print"}
+            customFonts={customFonts}
           />
         </Box>
       </Box>

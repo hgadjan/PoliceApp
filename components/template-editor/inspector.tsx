@@ -56,6 +56,7 @@ import type {
 } from "@/types/template-editor";
 import { useTemplateAssets } from "@/hooks/use-templates";
 import { templatesApi } from "@/lib/api/templates";
+import type { CustomFont } from "@/lib/template-editor/fonts";
 import { LayersPanel } from "./layers-panel";
 import { IconStack2 } from "@tabler/icons-react";
 
@@ -74,6 +75,8 @@ export interface InspectorProps {
   onReorderElements: (newOrder: ElementDoc[]) => void;
   /** When true, show a notice that edits won't affect the preview */
   previewMode?: boolean;
+  /** Custom fonts detected from uploaded assets */
+  customFonts?: CustomFont[];
 }
 
 /* ── Asset Picker Modal ── */
@@ -135,13 +138,38 @@ function AssetPickerModal({
 
 /* ── Props Tab sub-components ── */
 
+const SYSTEM_FONTS = [
+  { value: "system-ui", label: "System UI" },
+  { value: "Inter", label: "Inter" },
+  { value: "Arial", label: "Arial" },
+  { value: "Helvetica", label: "Helvetica" },
+  { value: "Georgia", label: "Georgia" },
+  { value: "Times New Roman", label: "Times New Roman" },
+  { value: "Courier New", label: "Courier New" },
+  { value: "JetBrains Mono", label: "JetBrains Mono" },
+];
+
 function TextProps({
   el,
   onUpdate,
+  customFonts = [],
 }: {
   el: TextElement;
   onUpdate: (p: Partial<TextElement>) => void;
+  customFonts?: CustomFont[];
 }) {
+  const fontData = [
+    { group: "Système", items: SYSTEM_FONTS },
+    ...(customFonts.length > 0
+      ? [
+          {
+            group: "Personnalisées",
+            items: customFonts.map((f) => ({ value: f.familyName, label: f.familyName })),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <Stack gap="sm">
       <Textarea
@@ -156,16 +184,7 @@ function TextProps({
         label="Police"
         value={el.fontFamily}
         onChange={(v) => v && onUpdate({ fontFamily: v })}
-        data={[
-          { value: "system-ui", label: "System UI" },
-          { value: "Inter", label: "Inter" },
-          { value: "Arial", label: "Arial" },
-          { value: "Helvetica", label: "Helvetica" },
-          { value: "Georgia", label: "Georgia" },
-          { value: "Times New Roman", label: "Times New Roman" },
-          { value: "Courier New", label: "Courier New" },
-          { value: "JetBrains Mono", label: "JetBrains Mono" },
-        ]}
+        data={fontData}
       />
       <NumberInput
         label="Taille (pt)"
@@ -819,6 +838,7 @@ export function Inspector({
   onUpdateElement,
   onReorderElements,
   previewMode = false,
+  customFonts = [],
 }: InspectorProps) {
   const singleElement = elements.length === 1 ? elements[0] : null;
 
@@ -925,6 +945,7 @@ export function Inspector({
                   <TextProps
                     el={element}
                     onUpdate={(p) => onChange(element.id, p as Partial<ElementDoc>)}
+                    customFonts={customFonts}
                   />
                 )}
                 {element.type === "image" && (

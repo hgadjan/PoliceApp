@@ -8,6 +8,8 @@ import type {
   RectElement,
   LineElement,
 } from "@/types/template-editor";
+import { buildFontFaceCss } from "@/lib/template-editor/fonts";
+import type { CustomFont } from "@/lib/template-editor/fonts";
 
 const ASSETS_BASE = "http://127.0.0.1:8765/api/templates/assets";
 
@@ -218,15 +220,21 @@ body { background: white; }
  *
  * {{var}} placeholders inside TextElement.content are passed through unchanged;
  * they are substituted later by lib/template-engine.ts at render time.
+ *
+ * Pass `opts.customFonts` to inject @font-face declarations for custom fonts
+ * uploaded as assets. The font URLs are absolute so they work in iframes.
  */
-export function templateDocToHtml(doc: TemplateDoc): string {
+export function templateDocToHtml(doc: TemplateDoc, opts?: { customFonts?: CustomFont[] }): string {
   const pages = doc.pages.map(renderPage).join("\n");
+  const customFonts = opts?.customFonts ?? [];
+  const fontFaceCss = buildFontFaceCss(customFonts);
+  const styleBlock = fontFaceCss ? `${fontFaceCss}\n${GLOBAL_CSS}` : GLOBAL_CSS;
 
   return `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="UTF-8">
-<style>${GLOBAL_CSS}</style>
+<style>${styleBlock}</style>
 </head>
 <body>
 ${pages}
