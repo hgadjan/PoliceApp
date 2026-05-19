@@ -43,6 +43,7 @@ import {
   IconMinus,
   IconLayoutGrid,
   IconRulerOff,
+  IconPrinter,
 } from "@tabler/icons-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader } from "@/components/layout/page-header";
@@ -393,9 +394,9 @@ function EditorInner({ templateId }: { templateId: number | null }) {
   const pxPerMmRef = useRef<number>(BASE_PX_PER_MM);
 
   // ── Preview mode ──
-  const [previewMode, setPreviewMode] = useState<"edit" | "preview">(() => {
+  const [previewMode, setPreviewMode] = useState<"edit" | "preview" | "print">(() => {
     if (typeof window !== "undefined") {
-      return (localStorage.getItem("editor.previewMode") as "edit" | "preview") ?? "edit";
+      return (localStorage.getItem("editor.previewMode") as "edit" | "preview" | "print") ?? "edit";
     }
     return "edit";
   });
@@ -427,7 +428,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
       : null;
 
   const handlePreviewModeChange = (val: string) => {
-    const mode = val as "edit" | "preview";
+    const mode = val as "edit" | "preview" | "print";
     setPreviewMode(mode);
     localStorage.setItem("editor.previewMode", mode);
     if (mode === "preview" && previewAgentId == null && agentsList?.items?.length) {
@@ -820,9 +821,10 @@ function EditorInner({ templateId }: { templateId: number | null }) {
     function handleKeyDown(e: KeyboardEvent) {
       const isMac = navigator.platform.toUpperCase().includes("MAC");
       const ctrl = isMac ? e.metaKey : e.ctrlKey;
+      const isReadOnly = previewMode === "preview" || previewMode === "print";
 
-      // Delete / Backspace (skip inputs)
-      if ((e.key === "Delete" || e.key === "Backspace") && !isInputFocused(e)) {
+      // Delete / Backspace (skip inputs, skip read-only modes)
+      if ((e.key === "Delete" || e.key === "Backspace") && !isInputFocused(e) && !isReadOnly) {
         deleteSelected();
         return;
       }
@@ -833,8 +835,8 @@ function EditorInner({ templateId }: { templateId: number | null }) {
         return;
       }
 
-      // Arrow key nudge (skip if input focused)
-      if (!ctrl && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) && !isInputFocused(e)) {
+      // Arrow key nudge (skip if input focused or read-only mode)
+      if (!ctrl && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) && !isInputFocused(e) && !isReadOnly) {
         e.preventDefault();
         if (selectedIds.length === 0) return;
         const step = e.shiftKey ? 5 : (gridSettings.snapEnabled ? gridSettings.gridStepMm : 0.5);
@@ -863,8 +865,8 @@ function EditorInner({ templateId }: { templateId: number | null }) {
 
       if (!ctrl) return;
 
-      // Ctrl/Cmd + Z → undo, Ctrl/Cmd + Shift + Z → redo
-      if (e.key === "z" || e.key === "Z") {
+      // Ctrl/Cmd + Z → undo, Ctrl/Cmd + Shift + Z → redo (blocked in read-only modes)
+      if ((e.key === "z" || e.key === "Z") && !isReadOnly) {
         e.preventDefault();
         if (e.shiftKey) {
           redo();
@@ -874,8 +876,8 @@ function EditorInner({ templateId }: { templateId: number | null }) {
         return;
       }
 
-      // Ctrl/Cmd + Y → redo
-      if (e.key === "y" || e.key === "Y") {
+      // Ctrl/Cmd + Y → redo (blocked in read-only modes)
+      if ((e.key === "y" || e.key === "Y") && !isReadOnly) {
         e.preventDefault();
         redo();
         return;
@@ -890,36 +892,36 @@ function EditorInner({ templateId }: { templateId: number | null }) {
         return;
       }
 
-      // Ctrl/Cmd + D → duplicate
-      if ((e.key === "d" || e.key === "D") && !isInputFocused(e)) {
+      // Ctrl/Cmd + D → duplicate (blocked in read-only modes)
+      if ((e.key === "d" || e.key === "D") && !isInputFocused(e) && !isReadOnly) {
         e.preventDefault();
         duplicateSelected();
         return;
       }
 
-      // Ctrl/Cmd + Shift + [ → send to back
-      if (e.key === "[" && e.shiftKey && !isInputFocused(e)) {
+      // Ctrl/Cmd + Shift + [ → send to back (blocked in read-only modes)
+      if (e.key === "[" && e.shiftKey && !isInputFocused(e) && !isReadOnly) {
         e.preventDefault();
         if (selectedIds.length > 0) moveLayer(selectedIds, "bottom");
         return;
       }
 
-      // Ctrl/Cmd + Shift + ] → bring to front
-      if (e.key === "]" && e.shiftKey && !isInputFocused(e)) {
+      // Ctrl/Cmd + Shift + ] → bring to front (blocked in read-only modes)
+      if (e.key === "]" && e.shiftKey && !isInputFocused(e) && !isReadOnly) {
         e.preventDefault();
         if (selectedIds.length > 0) moveLayer(selectedIds, "top");
         return;
       }
 
-      // Ctrl/Cmd + [ → send backward
-      if (e.key === "[" && !e.shiftKey && !isInputFocused(e)) {
+      // Ctrl/Cmd + [ → send backward (blocked in read-only modes)
+      if (e.key === "[" && !e.shiftKey && !isInputFocused(e) && !isReadOnly) {
         e.preventDefault();
         if (selectedIds.length > 0) moveLayer(selectedIds, "down");
         return;
       }
 
-      // Ctrl/Cmd + ] → bring forward
-      if (e.key === "]" && !e.shiftKey && !isInputFocused(e)) {
+      // Ctrl/Cmd + ] → bring forward (blocked in read-only modes)
+      if (e.key === "]" && !e.shiftKey && !isInputFocused(e) && !isReadOnly) {
         e.preventDefault();
         if (selectedIds.length > 0) moveLayer(selectedIds, "up");
         return;
@@ -1045,6 +1047,15 @@ function EditorInner({ templateId }: { templateId: number | null }) {
               data={[
                 { label: "Édition", value: "edit" },
                 { label: "Aperçu données", value: "preview" },
+                {
+                  label: (
+                    <Group gap={4} wrap="nowrap">
+                      <IconPrinter size={13} />
+                      <span>Impression</span>
+                    </Group>
+                  ),
+                  value: "print",
+                },
               ]}
             />
 
@@ -1070,7 +1081,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
               <Tooltip label="Annuler (Ctrl Z)">
                 <ActionIcon
                   variant="default"
-                  disabled={!canUndo || previewMode === "preview"}
+                  disabled={!canUndo || previewMode === "preview" || previewMode === "print"}
                   onClick={undo}
                   size="md"
                 >
@@ -1080,7 +1091,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
               <Tooltip label="Rétablir (Ctrl Shift Z)">
                 <ActionIcon
                   variant="default"
-                  disabled={!canRedo || previewMode === "preview"}
+                  disabled={!canRedo || previewMode === "preview" || previewMode === "print"}
                   onClick={redo}
                   size="md"
                 >
@@ -1271,6 +1282,11 @@ function EditorInner({ templateId }: { templateId: number | null }) {
                   Aperçu : {previewAgent ? `${previewAgent.nom} ${previewAgent.prenom}` : "aucun agent"}
                 </Badge>
               )}
+              {previewMode === "print" && (
+                <Badge color="gray" variant="light" size="sm" leftSection={<IconPrinter size={11} />}>
+                  Mode Impression — fond perdu 3mm
+                </Badge>
+              )}
 
               {/* Ruler + Canvas grid layout */}
               <Box
@@ -1281,6 +1297,8 @@ function EditorInner({ templateId }: { templateId: number | null }) {
                   alignSelf: "start",
                   boxShadow: previewMode === "preview"
                     ? "0 0 0 2px var(--mantine-color-blue-5), 0 8px 32px rgba(0,0,0,0.18)"
+                    : previewMode === "print"
+                    ? "0 0 0 2px var(--mantine-color-gray-5), 0 8px 32px rgba(0,0,0,0.18)"
                     : "0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.12)",
                   borderRadius: 4,
                   overflow: "hidden",
@@ -1289,20 +1307,26 @@ function EditorInner({ templateId }: { templateId: number | null }) {
                 {/* Top-left corner */}
                 <RulerCorner />
 
-                {/* Horizontal ruler (top) */}
+                {/* Horizontal ruler (top) — in print mode, offset ruler by bleed so "0" aligns with page edge */}
                 <HorizontalRuler
-                  widthPx={currentPage.widthMm * pxPerMm}
+                  widthPx={previewMode === "print"
+                    ? currentPage.widthMm * pxPerMm + 2 * 3 * pxPerMm
+                    : currentPage.widthMm * pxPerMm}
                   pxPerMm={pxPerMm}
+                  offsetMm={previewMode === "print" ? -3 : 0}
                   mouseXPx={mouseCanvasPx?.x ?? null}
-                  onPointerDown={handleRulerPointerDown("h")}
+                  onPointerDown={previewMode === "print" ? undefined : handleRulerPointerDown("h")}
                 />
 
-                {/* Vertical ruler (left) */}
+                {/* Vertical ruler (left) — in print mode, offset ruler by bleed */}
                 <VerticalRuler
-                  heightPx={currentPage.heightMm * pxPerMm}
+                  heightPx={previewMode === "print"
+                    ? currentPage.heightMm * pxPerMm + 2 * 3 * pxPerMm
+                    : currentPage.heightMm * pxPerMm}
                   pxPerMm={pxPerMm}
+                  offsetMm={previewMode === "print" ? -3 : 0}
                   mouseYPx={mouseCanvasPx?.y ?? null}
-                  onPointerDown={handleRulerPointerDown("v")}
+                  onPointerDown={previewMode === "print" ? undefined : handleRulerPointerDown("v")}
                 />
 
                 {/* Canvas */}
@@ -1330,6 +1354,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
                       gridVisible={gridSettings.gridVisible}
                       previewVars={previewVars}
                       previewMode={previewMode === "preview"}
+                      printMode={previewMode === "print"}
                       guides={guides}
                       onGuidesChange={setGuides}
                     />
@@ -1353,7 +1378,7 @@ function EditorInner({ templateId }: { templateId: number | null }) {
             onDistribute={distributeSelected}
             onUpdateElement={updateElement}
             onReorderElements={reorderElements}
-            previewMode={previewMode === "preview"}
+            previewMode={previewMode === "preview" || previewMode === "print"}
           />
         </Box>
       </Box>
