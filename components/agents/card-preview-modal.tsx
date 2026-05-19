@@ -39,7 +39,16 @@ export function CardPreviewModal({ agent, grade, corps, opened, onClose }: Props
       .then((tpl) => {
         if (cancelled) return;
         const previewAgent = { ...agent, num_carte: agent.num_carte ?? "NE-POL-XXXXXXX" };
-        setHtml(renderAgentTemplate(tpl.html, previewAgent, grade, corps));
+        const rendered = renderAgentTemplate(tpl.html, previewAgent, grade, corps);
+        // Lay the two pages (recto/verso) side-by-side instead of stacked
+        const sideBySideCss = `<style>
+          body { display: flex; flex-direction: row; gap: 12px; margin: 0; padding: 0; align-items: flex-start; justify-content: center; }
+          .page { page-break-after: auto !important; break-after: auto !important; flex-shrink: 0; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.15); }
+        </style>`;
+        const withLayout = rendered.includes("</head>")
+          ? rendered.replace("</head>", `${sideBySideCss}</head>`)
+          : `${sideBySideCss}${rendered}`;
+        setHtml(withLayout);
       })
       .catch(() => {
         if (cancelled) return;
@@ -115,8 +124,9 @@ export function CardPreviewModal({ agent, grade, corps, opened, onClose }: Props
             <iframe
               ref={iframeRef}
               style={{
-                width: "54mm",
-                minHeight: "180mm",
+                width: "100%",
+                maxWidth: 440,
+                minHeight: "90mm",
                 border: "none",
                 background: "transparent",
               }}
@@ -125,7 +135,7 @@ export function CardPreviewModal({ agent, grade, corps, opened, onClose }: Props
             />
           </Box>
           <Text size="xs" c="dimmed" ta="center" mt="xs">
-            Affichage à l'échelle réelle (54 × 85.6 mm par face, portrait). Rendu PDF identique.
+            Recto &amp; verso côte à côte (54 × 85.6 mm chacune). Rendu PDF identique.
           </Text>
           <Group justify="flex-end" mt="md">
             <Button variant="default" onClick={onClose}>Fermer</Button>
