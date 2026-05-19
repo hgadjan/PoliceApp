@@ -218,6 +218,69 @@ function renderElement(el: ElementDoc): string {
 const FIT_TEXT_SCRIPT = `
 <script>
 (function() {
+  var canvas = document.createElement('canvas');
+  var ctx = canvas.getContext('2d');
+
+  function glyphHeight(text, fontPx) {
+    var m = ctx.measureText(text);
+    if (typeof m.actualBoundingBoxAscent === 'number' && typeof m.actualBoundingBoxDescent === 'number') {
+      var h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+      if (h > 0) return h;
+    }
+    return fontPx * 0.95;
+  }
+
+  function measureSingle(text, fontPx, fontStr, letterSpacingEm) {
+    ctx.font = fontStr;
+    var m = ctx.measureText(text);
+    var spacing = (letterSpacingEm || 0) * fontPx * Math.max(0, text.length - 1);
+    return { width: m.width + Math.max(0, spacing), height: glyphHeight(text, fontPx) };
+  }
+
+  function measureWrap(text, fontPx, fontStr, letterSpacingEm, lineHeight, boxW) {
+    ctx.font = fontStr;
+    var words = text.split(/\\s+/);
+    var line = '';
+    var lines = 0;
+    var maxWidth = 0;
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      var tryLine = line ? (line + ' ' + w) : w;
+      var m = ctx.measureText(tryLine);
+      var spacing = (letterSpacingEm || 0) * fontPx * Math.max(0, tryLine.length - 1);
+      var widthWithSpacing = m.width + spacing;
+      if (widthWithSpacing > boxW && line) {
+        lines++;
+        maxWidth = Math.max(maxWidth, ctx.measureText(line).width);
+        line = w;
+      } else {
+        line = tryLine;
+      }
+    }
+    if (line) {
+      lines++;
+      maxWidth = Math.max(maxWidth, ctx.measureText(line).width);
+    }
+    var lineH = (lineHeight || 1.2) * fontPx;
+    var lastH = glyphHeight(text, fontPx);
+    var height = lines > 0 ? (lines - 1) * lineH + lastH : 0;
+    return { width: maxWidth, height: height };
+  }
+
+  function parseLetterSpacingEm(cssValue, fontPx) {
+    if (!cssValue || cssValue === 'normal') return 0;
+    var num = parseFloat(cssValue);
+    if (cssValue.indexOf('em') >= 0) return num;
+    return num / fontPx; // px to em
+  }
+
+  function parseLineHeight(cssValue, fontPx) {
+    if (!cssValue || cssValue === 'normal') return 1.2;
+    var num = parseFloat(cssValue);
+    if (cssValue.indexOf('px') >= 0) return num / fontPx;
+    return num;
+  }
+
   function fit(el) {
     var mode = el.getAttribute('data-fit-mode');
     var maxPt = parseFloat(el.getAttribute('data-max-font-pt') || '10');
@@ -225,41 +288,37 @@ const FIT_TEXT_SCRIPT = `
     var boxW = el.offsetWidth;
     var boxH = el.offsetHeight;
     if (boxW <= 0 || boxH <= 0) return;
+
+    var style = window.getComputedStyle(el);
+    var fontFamily = style.fontFamily;
+    var fontWeight = style.fontWeight;
+    var fontStyle = style.fontStyle;
+    var letterSpacingEm = parseLetterSpacingEm(style.letterSpacing, maxPx);
+    var lineHeight = parseLineHeight(style.lineHeight, maxPx);
+    var text = el.textContent || '';
+    var wrap = mode !== 'fill';
+
     var lo = 4;
     var hi = mode === 'fill' ? Math.max(maxPx, 200) : maxPx;
-    var measureEl = document.createElement('span');
-    var style = window.getComputedStyle(el);
-    measureEl.style.position = 'fixed';
-    measureEl.style.visibility = 'hidden';
-    measureEl.style.whiteSpace = mode === 'fill' ? 'nowrap' : 'normal';
-    measureEl.style.maxWidth = mode === 'fill' ? '' : boxW + 'px';
-    measureEl.style.fontFamily = style.fontFamily;
-    measureEl.style.fontWeight = style.fontWeight;
-    measureEl.style.fontStyle = style.fontStyle;
-    measureEl.style.letterSpacing = style.letterSpacing;
-    measureEl.style.lineHeight = style.lineHeight;
-    measureEl.style.textTransform = style.textTransform;
-    measureEl.textContent = el.textContent || '';
-    document.body.appendChild(measureEl);
     for (var i = 0; i < 20; i++) {
       var mid = (lo + hi) / 2;
-      measureEl.style.fontSize = mid + 'px';
-      if (measureEl.offsetWidth <= boxW && measureEl.offsetHeight <= boxH) {
-        lo = mid;
-      } else {
-        hi = mid;
-      }
+      var fontStr = fontStyle + ' ' + fontWeight + ' ' + mid + 'px ' + fontFamily;
+      var m = wrap
+        ? measureWrap(text, mid, fontStr, letterSpacingEm, lineHeight, boxW)
+        : measureSingle(text, mid, fontStr, letterSpacingEm);
+      if (m.width <= boxW && m.height <= boxH) lo = mid;
+      else hi = mid;
     }
-    measureEl.remove();
     el.style.fontSize = lo + 'px';
     if (mode === 'fill') el.style.whiteSpace = 'nowrap';
   }
+
   function runFit() {
     var els = document.querySelectorAll('[data-fit-mode]');
     for (var i = 0; i < els.length; i++) fit(els[i]);
-    // Signal completion for html2canvas wait
     document.body.setAttribute('data-fit-done', '1');
   }
+
   if (document.fonts && document.fonts.ready) {
     document.fonts.ready.then(runFit);
   } else if (document.readyState === 'complete') {

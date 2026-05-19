@@ -56,16 +56,32 @@ export function makeCanvasMeasurer(opts: {
   }
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d")!;
+
+  /** Returns the actual rendered height of the text glyphs at this font size,
+   *  using TextMetrics actualBoundingBox properties when available. */
+  function glyphHeight(text: string, fontPx: number): number {
+    const m = ctx.measureText(text);
+    const ascent = (m as unknown as { actualBoundingBoxAscent?: number }).actualBoundingBoxAscent;
+    const descent = (m as unknown as { actualBoundingBoxDescent?: number }).actualBoundingBoxDescent;
+    if (typeof ascent === "number" && typeof descent === "number" && ascent + descent > 0) {
+      return ascent + descent;
+    }
+    // Fallback for browsers without TextMetrics — approximates cap height + descent
+    return fontPx * 0.95;
+  }
+
   return (fontPx: number) => {
     ctx.font = `${opts.fontStyle} ${fontPx}px ${opts.fontFamily}`;
-    const lineH = (opts.lineHeight ?? 1.2) * fontPx;
     if (!opts.wrap) {
+      // Single line: use exact glyph bounding box for tighter fit
       const m = ctx.measureText(opts.text);
-      // Letter-spacing approximation (canvas API doesn't expose it directly)
       const spacing = (opts.letterSpacing ?? 0) * fontPx * Math.max(0, opts.text.length - 1);
-      return { width: m.width + Math.max(0, spacing), height: lineH };
+      const width = m.width + Math.max(0, spacing);
+      const height = glyphHeight(opts.text, fontPx);
+      return { width, height };
     }
-    // Wrap: word-based, count lines
+    // Wrap: word-based, count lines. Inter-line spacing uses lineHeight.
+    const lineH = (opts.lineHeight ?? 1.2) * fontPx;
     const words = opts.text.split(/\s+/);
     let line = "";
     let lines = 0;
@@ -87,6 +103,9 @@ export function makeCanvasMeasurer(opts: {
       lines++;
       maxWidth = Math.max(maxWidth, ctx.measureText(line).width);
     }
-    return { width: maxWidth, height: lines * lineH };
+    // Height: (n-1) line gaps + last line glyph height (more accurate than n × lineH)
+    const lastLineGlyphH = glyphHeight(opts.text, fontPx);
+    const height = lines > 0 ? (lines - 1) * lineH + lastLineGlyphH : 0;
+    return { width: maxWidth, height };
   };
 }
