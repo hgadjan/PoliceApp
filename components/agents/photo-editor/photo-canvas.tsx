@@ -1,42 +1,37 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { Stage, Layer, Image as KonvaImage } from "react-konva";
+import { Stage, Layer, Image as KonvaImage, Rect, Transformer } from "react-konva";
 import useImage from "use-image";
 import Konva from "konva";
-import type { EditorState } from "./types";
+import type { EditorState, CropRect } from "./types";
 
 const STAGE_WIDTH = 540;
 const STAGE_HEIGHT = 540;
 
 interface Props {
-  /** URL of the image to edit (object URL for File source, or absolute URL for server source) */
   src: string;
   state: EditorState;
   onImageLoaded: (stageWidth: number, stageHeight: number) => void;
-  /** Exposed ref to the Konva Stage, used by the parent for export */
+  onCropChange: (rect: CropRect) => void;
   stageRef: React.MutableRefObject<Konva.Stage | null>;
 }
 
-/** Map slider values (-100..100) to Konva filter parameters. */
 function applyFilterValues(image: Konva.Image, state: EditorState) {
-  // Brighten: -1..+1 — luminosité + exposition cumulés
   const brightness = state.brightness / 100 + state.exposure / 200;
   image.brightness(brightness);
-  // Contrast: Konva accepts -100..+100 directly
   image.contrast(state.contrast);
-  // HSL: saturation -2..+2, hue -180..+180 degrees
   image.saturation(state.saturation / 50);
   image.hue(state.hue * 1.8);
-  // Enhance: 0..+1
   image.enhance(state.sharpness / 100);
 }
 
-export function PhotoCanvas({ src, state, onImageLoaded, stageRef }: Props) {
+export function PhotoCanvas({ src, state, onImageLoaded, onCropChange, stageRef }: Props) {
   const [image] = useImage(src, "anonymous");
   const imageNodeRef = useRef<Konva.Image | null>(null);
+  const cropRef = useRef<Konva.Rect | null>(null);
+  const transformerRef = useRef<Konva.Transformer | null>(null);
   const cacheTimerRef = useRef<number | null>(null);
 
-  // Compute the rendered size of the image so it fits in the stage while preserving aspect.
   const fit = (() => {
     if (!image) return { width: 0, height: 0, x: 0, y: 0 };
     const imgRatio = image.width / image.height;
@@ -53,12 +48,10 @@ export function PhotoCanvas({ src, state, onImageLoaded, stageRef }: Props) {
     return { width: w, height: h, x: (STAGE_WIDTH - w) / 2, y: (STAGE_HEIGHT - h) / 2 };
   })();
 
-  // Notify parent once the image is loaded so it can init the crop rect.
   useEffect(() => {
     if (image) onImageLoaded(STAGE_WIDTH, STAGE_HEIGHT);
   }, [image, onImageLoaded]);
 
-  // Set the filter list (one-time, depends only on grayscale toggle which changes the list itself).
   useEffect(() => {
     const node = imageNodeRef.current;
     if (!node || !image) return;
@@ -74,7 +67,6 @@ export function PhotoCanvas({ src, state, onImageLoaded, stageRef }: Props) {
     node.getLayer()?.batchDraw();
   }, [image, state.grayscale]);
 
-  // Update filter parameters on every slider change (debounced cache).
   useEffect(() => {
     const node = imageNodeRef.current;
     if (!node || !image) return;
@@ -97,7 +89,13 @@ export function PhotoCanvas({ src, state, onImageLoaded, stageRef }: Props) {
     state.sharpness,
   ]);
 
-  // Rotation + mirror are applied as Konva attributes — no re-cache needed.
+  // Attach the transformer to the crop rect once both refs are ready.
+  useEffect(() => {
+    if (!transformerRef.current || !cropRef.current) return;
+    transformerRef.current.nodes([cropRef.current]);
+    transformerRef.current.getLayer()?.batchDraw();
+  }, [image, state.crop]);
+
   const rotation = state.rotation;
   const scaleX = state.mirror ? -1 : 1;
 
@@ -119,6 +117,92 @@ export function PhotoCanvas({ src, state, onImageLoaded, stageRef }: Props) {
           />
         )}
       </Layer>
+
+      {image && state.crop.width > 0 && (
+        <Layer>
+          {/* Dark backdrop — 4 rectangles around the crop */}
+          <Rect x={0} y={0} width={STAGE_WIDTH} height={state.crop.y} fill="rgba(15,23,42,0.55)" listening={false} />
+          <Rect
+            x={0}
+            y={state.crop.y + state.crop.height}
+            width={STAGE_WIDTH}
+            height={STAGE_HEIGHT - (state.crop.y + state.crop.height)}
+            fill="rgba(15,23,42,0.55)"
+            listening={false}
+          />
+          <Rect
+            x={0}
+            y={state.crop.y}
+            width={state.crop.x}
+            height={state.crop.height}
+            fill="rgba(15,23,42,0.55)"
+            listening={false}
+          />
+          <Rect
+            x={state.crop.x + state.crop.width}
+            y={state.crop.y}
+            width={STAGE_WIDTH - (state.crop.x + state.crop.width)}
+            height={state.crop.height}
+            fill="rgba(15,23,42,0.55)"
+            listening={false}
+          />
+
+          {/* The crop rect itself */}
+          <Rect
+            ref={cropRef}
+            x={state.crop.x}
+            y={state.crop.y}
+            width={state.crop.width}
+            height={state.crop.height}
+            stroke="#ffffff"
+            strokeWidth={2}
+            draggable
+            dragBoundFunc={(pos) => ({
+              x: Math.max(0, Math.min(pos.x, STAGE_WIDTH - state.crop.width)),
+              y: Math.max(0, Math.min(pos.y, STAGE_HEIGHT - state.crop.height)),
+            })}
+            onDragEnd={(e) => {
+              onCropChange({
+                x: e.target.x(),
+                y: e.target.y(),
+                width: state.crop.width,
+                height: state.crop.height,
+              });
+            }}
+            onTransformEnd={(e) => {
+              const node = e.target as Konva.Rect;
+              const newWidth = Math.max(40, node.width() * node.scaleX());
+              const newHeight = newWidth / (3 / 4); // ratio lock
+              node.scaleX(1);
+              node.scaleY(1);
+              node.width(newWidth);
+              node.height(newHeight);
+              onCropChange({
+                x: node.x(),
+                y: node.y(),
+                width: newWidth,
+                height: newHeight,
+              });
+            }}
+          />
+
+          <Transformer
+            ref={transformerRef}
+            keepRatio
+            rotateEnabled={false}
+            enabledAnchors={["top-left", "top-right", "bottom-left", "bottom-right"]}
+            anchorFill="#ffffff"
+            anchorStroke="#1e293b"
+            anchorSize={10}
+            borderEnabled={false}
+            boundBoxFunc={(_, newBox) => {
+              if (newBox.width < 40) return _;
+              // ratio lock — width is the source of truth, height follows
+              return { ...newBox, height: newBox.width / (3 / 4) };
+            }}
+          />
+        </Layer>
+      )}
     </Stage>
   );
 }
