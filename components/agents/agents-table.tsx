@@ -44,7 +44,7 @@ export function AgentsTable({ agents, selectedIds, onToggle, onToggleAll, allSel
             <Table.Td><Text className="mono" size="xs" fw={500} c="#475569">{a.matricule}</Text></Table.Td>
             <Table.Td>
               <Group gap="sm">
-                <AgentAvatar nom={a.nom} prenom={a.prenom} matricule={a.matricule} photoPath={a.photo_path} size={28} />
+                <AgentAvatar nom={a.nom} prenom={a.prenom} matricule={a.matricule} photoPath={a.photo_path} updatedAt={a.updated_at} size={28} />
                 <div>
                   <Text fw={500} size="sm">{a.nom} {a.prenom}</Text>
                   <Text size="xs" c="dimmed">Né(e) le {formatDate(a.date_naissance)}</Text>

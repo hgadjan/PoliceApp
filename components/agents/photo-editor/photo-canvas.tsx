@@ -63,6 +63,9 @@ export function PhotoCanvas({ src, state, onImageLoaded, onCropChange, stageRef 
     ];
     if (state.grayscale) filters.push(Konva.Filters.Grayscale);
     node.filters(filters);
+    // Re-apply numeric values too so a grayscale toggle during a slider drag
+    // doesn't snap to stale values until the debounced cache fires.
+    applyFilterValues(node, state);
     node.cache();
     node.getLayer()?.batchDraw();
   }, [image, state.grayscale]);
@@ -195,10 +198,15 @@ export function PhotoCanvas({ src, state, onImageLoaded, onCropChange, stageRef 
             anchorStroke="#1e293b"
             anchorSize={10}
             borderEnabled={false}
-            boundBoxFunc={(_, newBox) => {
-              if (newBox.width < 40) return _;
+            boundBoxFunc={(oldBox, newBox) => {
+              if (newBox.width < 40) return oldBox;
               // ratio lock — width is the source of truth, height follows
-              return { ...newBox, height: newBox.width / (3 / 4) };
+              const height = newBox.width / (3 / 4);
+              // refuse the resize if it would push the rect out of stage bounds
+              if (newBox.x < 0 || newBox.y < 0) return oldBox;
+              if (newBox.x + newBox.width > STAGE_WIDTH) return oldBox;
+              if (newBox.y + height > STAGE_HEIGHT) return oldBox;
+              return { ...newBox, height };
             }}
           />
         </Layer>

@@ -73,17 +73,21 @@ export function DossierHero({
       <div className={styles.hero}>
         <div>
           <div
-            className={`${styles.photoCard} ${styles.photoEditTrigger}`}
-            onClick={() => setEditorOpen(true)}
-            role="button"
-            tabIndex={0}
-            aria-label="Éditer la photo de l'agent"
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                setEditorOpen(true);
-              }
-            }}
+            className={`${styles.photoCard} ${photoSrc ? styles.photoEditTrigger : ""}`}
+            onClick={photoSrc ? () => setEditorOpen(true) : undefined}
+            role={photoSrc ? "button" : undefined}
+            tabIndex={photoSrc ? 0 : undefined}
+            aria-label={photoSrc ? "Éditer la photo de l'agent" : undefined}
+            onKeyDown={
+              photoSrc
+                ? (e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setEditorOpen(true);
+                    }
+                  }
+                : undefined
+            }
           >
             <div className={styles.photoFrame}>
               {photoSrc ? (
