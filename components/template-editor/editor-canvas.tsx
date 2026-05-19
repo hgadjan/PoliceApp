@@ -702,10 +702,14 @@ export function EditorCanvas({
             return (
               <KonvaLine
                 key={g.id}
+                // Position is encoded in x/y; points are relative to that origin.
+                // This way node.x()/node.y() after drag is the absolute new position.
+                x={isH ? 0 : posPx}
+                y={isH ? posPx : 0}
                 points={
                   isH
-                    ? [0, posPx, stageWidth, posPx]
-                    : [posPx, 0, posPx, stageHeight]
+                    ? [0, 0, stageWidth, 0]
+                    : [0, 0, 0, stageHeight]
                 }
                 stroke={isActive ? "#00e5ff" : "#06b6d4"}
                 strokeWidth={isActive ? 2 : 1}
@@ -720,12 +724,7 @@ export function EditorCanvas({
                 onDragEnd={(e) => {
                   if (!onGuidesChange) return;
                   const node = e.target;
-                  let newPosMm: number;
-                  if (isH) {
-                    newPosMm = node.y() / pxPerMm;
-                  } else {
-                    newPosMm = node.x() / pxPerMm;
-                  }
+                  let newPosMm = (isH ? node.y() : node.x()) / pxPerMm;
                   // Drop outside canvas → delete guide
                   if (newPosMm < 0 || newPosMm > (isH ? page.heightMm : page.widthMm)) {
                     onGuidesChange(guides.filter((x) => x.id !== g.id));
@@ -740,14 +739,6 @@ export function EditorCanvas({
                       x.id === g.id ? { ...x, positionMm: newPosMm } : x
                     )
                   );
-                  // Reset node position so Konva doesn't drift
-                  if (isH) {
-                    node.y(newPosMm * pxPerMm);
-                    node.x(0);
-                  } else {
-                    node.x(newPosMm * pxPerMm);
-                    node.y(0);
-                  }
                 }}
                 onMouseEnter={(e) => {
                   const stage = e.target.getStage();
