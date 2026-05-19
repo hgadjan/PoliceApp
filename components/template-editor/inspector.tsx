@@ -150,6 +150,18 @@ const SYSTEM_FONTS = [
   { value: "JetBrains Mono", label: "JetBrains Mono" },
 ];
 
+/** Grouped data for the "Cacher si vide" Select — Mantine 9 requires
+ *  either all-flat items or all-grouped {group, items} entries. */
+const SHOW_IF_DATA = (() => {
+  const groups = new Map<string, { value: string; label: string }[]>();
+  for (const tv of TEMPLATE_VARIABLES) {
+    const arr = groups.get(tv.group) ?? [];
+    arr.push({ value: tv.key, label: `${tv.label} (${tv.key})` });
+    groups.set(tv.group, arr);
+  }
+  return Array.from(groups.entries()).map(([group, items]) => ({ group, items }));
+})();
+
 function TextProps({
   el,
   onUpdate,
@@ -674,11 +686,7 @@ function LayerTab({
         clearable
         value={el.showIf?.variable ?? null}
         onChange={(v) => onUpdate({ showIf: v ? { variable: v } : undefined })}
-        data={TEMPLATE_VARIABLES.map((tv) => ({
-          value: tv.key,
-          label: `${tv.label} (${tv.key})`,
-          group: tv.group,
-        }))}
+        data={SHOW_IF_DATA}
         size="xs"
       />
     </Stack>
