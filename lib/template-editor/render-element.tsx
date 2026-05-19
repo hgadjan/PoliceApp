@@ -153,6 +153,62 @@ export function RenderText({
 
 /* ── Image ── */
 
+/**
+ * Compute Konva image rendering params that emulate CSS object-fit.
+ *
+ * Returns:
+ *  - `crop`: source rectangle to display (matches `object-fit: cover` cropping)
+ *  - `renderW/renderH`: actual rendered size inside the box (matches `contain`)
+ *  - `offsetX/offsetY`: offset to center the image within the box for `contain`
+ */
+function fitParams(
+  img: HTMLImageElement,
+  boxW: number,
+  boxH: number,
+  fit: "cover" | "contain" | "fill"
+): {
+  crop?: { x: number; y: number; width: number; height: number };
+  renderW: number;
+  renderH: number;
+  offsetX: number;
+  offsetY: number;
+} {
+  if (fit === "fill") {
+    return { renderW: boxW, renderH: boxH, offsetX: 0, offsetY: 0 };
+  }
+  const imgAspect = img.width / img.height;
+  const boxAspect = boxW / boxH;
+  if (fit === "cover") {
+    // Crop the source so its aspect matches the box, then stretch to box.
+    if (imgAspect > boxAspect) {
+      const cropW = img.height * boxAspect;
+      return {
+        crop: { x: (img.width - cropW) / 2, y: 0, width: cropW, height: img.height },
+        renderW: boxW,
+        renderH: boxH,
+        offsetX: 0,
+        offsetY: 0,
+      };
+    } else {
+      const cropH = img.width / boxAspect;
+      return {
+        crop: { x: 0, y: (img.height - cropH) / 2, width: img.width, height: cropH },
+        renderW: boxW,
+        renderH: boxH,
+        offsetX: 0,
+        offsetY: 0,
+      };
+    }
+  }
+  // contain: shrink to fit, letterbox inside the box
+  if (imgAspect > boxAspect) {
+    const renderH = boxW / imgAspect;
+    return { renderW: boxW, renderH, offsetX: 0, offsetY: (boxH - renderH) / 2 };
+  }
+  const renderW = boxH * imgAspect;
+  return { renderW, renderH: boxH, offsetX: (boxW - renderW) / 2, offsetY: 0 };
+}
+
 export function RenderImageElement({
   el,
   pxPerMm,
@@ -199,16 +255,22 @@ export function RenderImageElement({
     );
   }
 
+  const fit = el.fit ?? "fill";
+  const params = fitParams(img, w, h, fit);
+  const borderColor = el.border?.color;
+  const borderWidthPx = el.border ? mmToPx(el.border.widthMm, pxPerMm) : 0;
+
   return (
     <KonvaImage
       ref={nodeRef}
       id={el.id}
-      x={x}
-      y={y}
-      width={w}
-      height={h}
+      x={x + params.offsetX}
+      y={y + params.offsetY}
+      width={params.renderW}
+      height={params.renderH}
       rotation={el.rotation}
       image={img}
+      crop={params.crop}
       draggable={draggable}
       onClick={(e) => onSelect(e.evt.shiftKey)}
       onTap={() => onSelect(false)}
@@ -216,8 +278,8 @@ export function RenderImageElement({
       onDragEnd={onDragEnd}
       onTransformEnd={onTransformEnd}
       dragBoundFunc={makeDragBound(nodeRef, pageWidth, pageHeight)}
-      stroke={isSelected ? "#3b82f6" : undefined}
-      strokeWidth={isSelected ? 1 : 0}
+      stroke={isSelected ? "#3b82f6" : borderColor}
+      strokeWidth={isSelected ? 1 : borderWidthPx}
     />
   );
 }
@@ -263,12 +325,21 @@ function RenderPhotoPreviewImage({
   };
 
   if (status === "loaded" && img) {
+    // PhotoPlaceholder fit is "cover" | "contain" — apply Konva crop/offset
+    // to match the HTML output's object-fit behaviour.
+    const fit = el.fit ?? "cover";
+    const params = fitParams(img, w, h, fit);
     return (
       <KonvaImage
         ref={nodeRef as React.RefObject<Konva.Image | null>}
         id={el.id}
         image={img}
         {...sharedProps}
+        x={x + params.offsetX}
+        y={y + params.offsetY}
+        width={params.renderW}
+        height={params.renderH}
+        crop={params.crop}
       />
     );
   }
