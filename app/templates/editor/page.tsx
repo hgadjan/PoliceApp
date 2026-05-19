@@ -368,9 +368,9 @@ function EditorInner({ templateId }: { templateId: number | null }) {
   const [isPdfGenerating, setIsPdfGenerating] = useState(false);
   const [zoom, setZoom] = useState(1.0);
   const [gridSettings, setGridSettings] = useState<GridSettings>({
-    snapEnabled: true,
+    snapEnabled: false,
     gridStepMm: 1,
-    gridVisible: true,
+    gridVisible: false,
   });
 
   // ── Preview mode ──
