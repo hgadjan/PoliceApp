@@ -42,10 +42,13 @@ import {
   IconArrowForwardUp,
   IconMinus,
   IconLayoutGrid,
+  IconRulerOff,
 } from "@tabler/icons-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader } from "@/components/layout/page-header";
 import type { TemplateDoc, ElementDoc, TextElement, PageDoc } from "@/types/template-editor";
+import type { Guide } from "@/components/template-editor/editor-canvas";
+import { HorizontalRuler, VerticalRuler, RulerCorner } from "@/components/template-editor/canvas-rulers";
 import { newTemplate, newElementId } from "@/lib/template-editor/defaults";
 import { templateDocToHtml } from "@/lib/template-editor/to-html";
 import { Toolbox } from "@/components/template-editor/toolbox";
@@ -370,8 +373,24 @@ function EditorInner({ templateId }: { templateId: number | null }) {
   const [gridSettings, setGridSettings] = useState<GridSettings>({
     snapEnabled: false,
     gridStepMm: 1,
-    gridVisible: false,
+    gridVisible: true,
   });
+
+  // Persistent ruler guides — editor-session only, NOT saved to the template doc.
+  const [guides, setGuides] = useState<Guide[]>([]);
+
+  // Mouse position for ruler cursor indicators (px relative to canvas top-left)
+  const [mouseCanvasPx, setMouseCanvasPx] = useState<{ x: number; y: number } | null>(null);
+
+  // Drag-out guide state
+  const dragGuideRef = useRef<{
+    axis: "h" | "v";
+    id: string;
+    committed: boolean;
+  } | null>(null);
+  const canvasContainerRef = useRef<HTMLDivElement | null>(null);
+  // Ref keeps pxPerMm accessible inside pointer-event callbacks without stale closures
+  const pxPerMmRef = useRef<number>(BASE_PX_PER_MM);
 
   // ── Preview mode ──
   const [previewMode, setPreviewMode] = useState<"edit" | "preview">(() => {
@@ -732,6 +751,61 @@ function EditorInner({ templateId }: { templateId: number | null }) {
     setZoom(parseFloat(z.toFixed(2)));
   }, []);
 
+  // ── Drag-out guide handlers ──
+  // Uses pxPerMmRef so pointer callbacks always see the current zoom without stale closure issues.
+  const handleRulerPointerDown = useCallback(
+    (axis: "h" | "v") => (e: React.PointerEvent) => {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const id = `guide_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+      dragGuideRef.current = { axis, id, committed: false };
+
+      const onMove = (ev: PointerEvent) => {
+        const container = canvasContainerRef.current;
+        if (!container || !dragGuideRef.current) return;
+        const rect = container.getBoundingClientRect();
+        const px = pxPerMmRef.current;
+        const posMm =
+          axis === "h"
+            ? (ev.clientY - rect.top) / px
+            : (ev.clientX - rect.left) / px;
+
+        if (!dragGuideRef.current.committed) {
+          dragGuideRef.current.committed = true;
+          setGuides((prev) => [...prev, { id, axis, positionMm: posMm }]);
+        } else {
+          setGuides((prev) =>
+            prev.map((g) => (g.id === id ? { ...g, positionMm: posMm } : g))
+          );
+        }
+      };
+
+      const onUp = (ev: PointerEvent) => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        if (!dragGuideRef.current) return;
+        const container = canvasContainerRef.current;
+        if (container) {
+          const rect = container.getBoundingClientRect();
+          const px = pxPerMmRef.current;
+          const posMm =
+            axis === "h"
+              ? (ev.clientY - rect.top) / px
+              : (ev.clientX - rect.left) / px;
+          const limit = axis === "h" ? currentPage!.heightMm : currentPage!.widthMm;
+          // Discard if dropped outside canvas bounds
+          if (posMm < 0 || posMm > limit) {
+            setGuides((prev) => prev.filter((g) => g.id !== id));
+          }
+        }
+        dragGuideRef.current = null;
+      };
+
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    },
+    [currentPage] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
   // ── Keyboard shortcuts ──
   useEffect(() => {
     function isInputFocused(e: KeyboardEvent): boolean {
@@ -945,6 +1019,8 @@ function EditorInner({ templateId }: { templateId: number | null }) {
 
   const hasTextSelected = singleSelectedElement?.type === "text";
   const pxPerMm = BASE_PX_PER_MM * zoom;
+  // Keep the ref in sync so drag callbacks always have the latest value
+  pxPerMmRef.current = pxPerMm;
 
   if (isLoading || !doc || !currentPage) {
     return (
@@ -1021,6 +1097,18 @@ function EditorInner({ templateId }: { templateId: number | null }) {
               settings={gridSettings}
               onChange={(patch) => setGridSettings((prev) => ({ ...prev, ...patch }))}
             />
+
+            {/* Clear guides */}
+            <Tooltip label="Effacer les repères">
+              <ActionIcon
+                variant="default"
+                size="md"
+                disabled={guides.length === 0}
+                onClick={() => setGuides([])}
+              >
+                <IconRulerOff size={16} />
+              </ActionIcon>
+            </Tooltip>
 
             <Button
               leftSection={<IconFileTypePdf size={14} />}
@@ -1165,6 +1253,16 @@ function EditorInner({ templateId }: { templateId: number | null }) {
               padding: 24,
               background: "#e2e8f0",
             }}
+            onMouseMove={(e) => {
+              const container = canvasContainerRef.current;
+              if (!container) return;
+              const rect = container.getBoundingClientRect();
+              setMouseCanvasPx({
+                x: e.clientX - rect.left,
+                y: e.clientY - rect.top,
+              });
+            }}
+            onMouseLeave={() => setMouseCanvasPx(null)}
           >
             <Box style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
               {/* Preview badge */}
@@ -1173,31 +1271,71 @@ function EditorInner({ templateId }: { templateId: number | null }) {
                   Aperçu : {previewAgent ? `${previewAgent.nom} ${previewAgent.prenom}` : "aucun agent"}
                 </Badge>
               )}
-              <Paper
-                shadow="xl"
-                radius="sm"
+
+              {/* Ruler + Canvas grid layout */}
+              <Box
                 style={{
-                  display: "inline-block",
-                  overflow: "hidden",
+                  display: "grid",
+                  gridTemplateColumns: "24px auto",
+                  gridTemplateRows: "24px auto",
+                  alignSelf: "start",
                   boxShadow: previewMode === "preview"
                     ? "0 0 0 2px var(--mantine-color-blue-5), 0 8px 32px rgba(0,0,0,0.18)"
                     : "0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.12)",
+                  borderRadius: 4,
+                  overflow: "hidden",
                 }}
               >
-                <EditorCanvas
-                  key={currentPage.id}
-                  page={currentPage}
+                {/* Top-left corner */}
+                <RulerCorner />
+
+                {/* Horizontal ruler (top) */}
+                <HorizontalRuler
+                  widthPx={currentPage.widthMm * pxPerMm}
                   pxPerMm={pxPerMm}
-                  selectedIds={selectedIds}
-                  onSelect={setSelectedIds}
-                  onUpdateElement={updateElement}
-                  snapEnabled={gridSettings.snapEnabled}
-                  gridStepMm={gridSettings.gridStepMm}
-                  gridVisible={gridSettings.gridVisible}
-                  previewVars={previewVars}
-                  previewMode={previewMode === "preview"}
+                  mouseXPx={mouseCanvasPx?.x ?? null}
+                  onPointerDown={handleRulerPointerDown("h")}
                 />
-              </Paper>
+
+                {/* Vertical ruler (left) */}
+                <VerticalRuler
+                  heightPx={currentPage.heightMm * pxPerMm}
+                  pxPerMm={pxPerMm}
+                  mouseYPx={mouseCanvasPx?.y ?? null}
+                  onPointerDown={handleRulerPointerDown("v")}
+                />
+
+                {/* Canvas */}
+                <div
+                  ref={canvasContainerRef}
+                  style={{ overflow: "hidden", display: "block" }}
+                >
+                  <Paper
+                    shadow="none"
+                    radius={0}
+                    style={{
+                      display: "inline-block",
+                      overflow: "hidden",
+                    }}
+                  >
+                    <EditorCanvas
+                      key={currentPage.id}
+                      page={currentPage}
+                      pxPerMm={pxPerMm}
+                      selectedIds={selectedIds}
+                      onSelect={setSelectedIds}
+                      onUpdateElement={updateElement}
+                      snapEnabled={gridSettings.snapEnabled}
+                      gridStepMm={gridSettings.gridStepMm}
+                      gridVisible={gridSettings.gridVisible}
+                      previewVars={previewVars}
+                      previewMode={previewMode === "preview"}
+                      guides={guides}
+                      onGuidesChange={setGuides}
+                    />
+                  </Paper>
+                </div>
+              </Box>
             </Box>
           </Box>
 

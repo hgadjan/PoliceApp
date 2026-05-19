@@ -12,6 +12,13 @@ import { snapMm } from "@/lib/template-editor/snap";
 
 /* ── Props ── */
 
+/** A persistent ruler guide (editor-session only, not saved to the doc). */
+export interface Guide {
+  id: string;
+  axis: "h" | "v";      // h = horizontal line at positionMm Y; v = vertical line at positionMm X
+  positionMm: number;
+}
+
 interface EditorCanvasProps {
   page: PageDoc;
   pxPerMm: number;
@@ -26,6 +33,9 @@ interface EditorCanvasProps {
   previewVars?: Record<string, string> | null;
   /** When true, elements are not draggable/transformable */
   previewMode?: boolean;
+  /** Persistent ruler guides (editor-session only) */
+  guides?: Guide[];
+  onGuidesChange?: (guides: Guide[]) => void;
 }
 
 /* ── Guide lines state ── */
@@ -226,10 +236,12 @@ export function EditorCanvas({
   gridVisible = false,
   previewVars = null,
   previewMode = false,
+  guides = [],
+  onGuidesChange,
 }: EditorCanvasProps) {
   const stageRef = useRef<Konva.Stage | null>(null);
   const transformerRef = useRef<Konva.Transformer | null>(null);
-  const [guides, setGuides] = useState<Guides>(EMPTY_GUIDES);
+  const [alignmentGuides, setAlignmentGuides] = useState<Guides>(EMPTY_GUIDES);
   const [box, setBox] = useState<BoxSelect>(EMPTY_BOX);
 
   const stageWidth = mmToPx(page.widthMm, pxPerMm);
@@ -394,11 +406,13 @@ export function EditorCanvas({
         const yMm = node.y() / pxPerMm;
         const liveEl: ElementDoc = { ...el, x: xMm, y: yMm };
         const newGuides = computeGuides(liveEl, page.elements, page.widthMm, page.heightMm, pxPerMm);
-        setGuides(newGuides);
+        setAlignmentGuides(newGuides);
       },
 
       onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => {
-        setGuides(EMPTY_GUIDES);
+        setAlignmentGuides(EMPTY_GUIDES);
+        // TODO: snap-to-ruler-guides when snapEnabled is true
+        // extend here to snap element edges/center to the nearest persistent guide within ~1mm tolerance
         const node = e.target;
         let xMm = node.x() / pxPerMm;
         let yMm = node.y() / pxPerMm;
@@ -521,9 +535,9 @@ export function EditorCanvas({
       </Layer>
 
       {/* Layer 4: alignment guides (top, non-interactive) */}
-      {(guides.v.length > 0 || guides.h.length > 0) && (
+      {(alignmentGuides.v.length > 0 || alignmentGuides.h.length > 0) && (
         <Layer listening={false}>
-          {guides.v.map((x, i) => (
+          {alignmentGuides.v.map((x, i) => (
             <KonvaLine
               key={`guide-v-${i}`}
               points={[x, 0, x, stageHeight]}
@@ -533,7 +547,7 @@ export function EditorCanvas({
               listening={false}
             />
           ))}
-          {guides.h.map((y, i) => (
+          {alignmentGuides.h.map((y, i) => (
             <KonvaLine
               key={`guide-h-${i}`}
               points={[0, y, stageWidth, y]}
@@ -546,7 +560,77 @@ export function EditorCanvas({
         </Layer>
       )}
 
-      {/* Layer 5: box-select rectangle overlay */}
+      {/* Layer 5: persistent ruler guides — draggable, cyan */}
+      {guides.length > 0 && (
+        <Layer>
+          {guides.map((g) => {
+            const posPx = g.positionMm * pxPerMm;
+            const isH = g.axis === "h";
+            return (
+              <KonvaLine
+                key={g.id}
+                points={
+                  isH
+                    ? [0, posPx, stageWidth, posPx]
+                    : [posPx, 0, posPx, stageHeight]
+                }
+                stroke="#06b6d4"
+                strokeWidth={1}
+                dash={[4, 4]}
+                hitStrokeWidth={10}
+                draggable
+                dragBoundFunc={(pos) => {
+                  // Lock axis: only move along the perpendicular
+                  if (isH) return { x: 0, y: pos.y };
+                  return { x: pos.x, y: 0 };
+                }}
+                onDragEnd={(e) => {
+                  if (!onGuidesChange) return;
+                  const node = e.target;
+                  let newPosMm: number;
+                  if (isH) {
+                    newPosMm = node.y() / pxPerMm;
+                  } else {
+                    newPosMm = node.x() / pxPerMm;
+                  }
+                  // Drop outside canvas → delete guide
+                  if (newPosMm < 0 || newPosMm > (isH ? page.heightMm : page.widthMm)) {
+                    onGuidesChange(guides.filter((x) => x.id !== g.id));
+                    return;
+                  }
+                  // Snap to grid if enabled
+                  if (snapEnabled) {
+                    newPosMm = snapMm(newPosMm, gridStepMm);
+                  }
+                  onGuidesChange(
+                    guides.map((x) =>
+                      x.id === g.id ? { ...x, positionMm: newPosMm } : x
+                    )
+                  );
+                  // Reset node position so Konva doesn't drift
+                  if (isH) {
+                    node.y(newPosMm * pxPerMm);
+                    node.x(0);
+                  } else {
+                    node.x(newPosMm * pxPerMm);
+                    node.y(0);
+                  }
+                }}
+                onMouseEnter={(e) => {
+                  const stage = e.target.getStage();
+                  if (stage) stage.container().style.cursor = isH ? "ns-resize" : "ew-resize";
+                }}
+                onMouseLeave={(e) => {
+                  const stage = e.target.getStage();
+                  if (stage) stage.container().style.cursor = "default";
+                }}
+              />
+            );
+          })}
+        </Layer>
+      )}
+
+      {/* Layer 6: box-select rectangle overlay */}
       {boxRect && (
         <Layer listening={false}>
           <Rect
