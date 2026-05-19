@@ -10,6 +10,7 @@ import type {
 } from "@/types/template-editor";
 import { buildFontFaceCss } from "@/lib/template-editor/fonts";
 import type { CustomFont } from "@/lib/template-editor/fonts";
+import { GOOGLE_FONTS, googleFontsImportCss } from "@/lib/template-editor/google-fonts";
 
 const ASSETS_BASE = "http://127.0.0.1:8765/api/templates/assets";
 
@@ -235,11 +236,28 @@ body { background: white; }
  * Pass `opts.customFonts` to inject @font-face declarations for custom fonts
  * uploaded as assets. The font URLs are absolute so they work in iframes.
  */
+/** Walk the doc and collect Google Font families referenced by text elements. */
+function googleFontImportsForDoc(doc: TemplateDoc): string {
+  const referenced = new Set<string>();
+  const googleFamilies = new Set(GOOGLE_FONTS.map((f) => f.family));
+  for (const page of doc.pages) {
+    for (const el of page.elements) {
+      if (el.type === "text") {
+        const family = (el as TextElement).fontFamily;
+        if (googleFamilies.has(family)) referenced.add(family);
+      }
+    }
+  }
+  return googleFontsImportCss(Array.from(referenced));
+}
+
 export function templateDocToHtml(doc: TemplateDoc, opts?: { customFonts?: CustomFont[] }): string {
   const pages = doc.pages.map(renderPage).join("\n");
   const customFonts = opts?.customFonts ?? [];
   const fontFaceCss = buildFontFaceCss(customFonts);
-  const styleBlock = fontFaceCss ? `${fontFaceCss}\n${GLOBAL_CSS}` : GLOBAL_CSS;
+  const googleImports = googleFontImportsForDoc(doc);
+  const prefixCss = [googleImports, fontFaceCss].filter(Boolean).join("\n");
+  const styleBlock = prefixCss ? `${prefixCss}\n${GLOBAL_CSS}` : GLOBAL_CSS;
 
   return `<!DOCTYPE html>
 <html>

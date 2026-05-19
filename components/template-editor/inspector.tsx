@@ -58,6 +58,7 @@ import { useTemplateAssets } from "@/hooks/use-templates";
 import { templatesApi } from "@/lib/api/templates";
 import type { CustomFont } from "@/lib/template-editor/fonts";
 import { TEMPLATE_VARIABLES } from "@/lib/template-editor/variables";
+import { GOOGLE_FONTS } from "@/lib/template-editor/google-fonts";
 import { LayersPanel } from "./layers-panel";
 import { IconStack2 } from "@tabler/icons-react";
 
@@ -150,6 +151,8 @@ const SYSTEM_FONTS = [
   { value: "JetBrains Mono", label: "JetBrains Mono" },
 ];
 
+const GOOGLE_FONT_ITEMS = GOOGLE_FONTS.map((f) => ({ value: f.family, label: f.family }));
+
 /** Grouped data for the "Cacher si vide" Select — Mantine 9 requires
  *  either all-flat items or all-grouped {group, items} entries. */
 const SHOW_IF_DATA = (() => {
@@ -181,6 +184,7 @@ function TextProps({
           },
         ]
       : []),
+    { group: "Google Fonts", items: GOOGLE_FONT_ITEMS },
   ];
 
   return (
@@ -198,6 +202,9 @@ function TextProps({
         value={el.fontFamily}
         onChange={(v) => v && onUpdate({ fontFamily: v })}
         data={fontData}
+        renderOption={({ option }) => (
+          <span style={{ fontFamily: option.value }}>{option.label}</span>
+        )}
       />
       <NumberInput
         label="Taille (pt)"

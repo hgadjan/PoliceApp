@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef, useEffect, useState } from "react";
-import { Stage, Layer, Rect, Line as KonvaLine, Transformer, Text as KonvaText } from "react-konva";
+import { Stage, Layer, Rect, Line as KonvaLine, Transformer } from "react-konva";
 import useImage from "use-image";
 import type Konva from "konva";
 import type { PageDoc, ElementDoc } from "@/types/template-editor";
@@ -36,8 +36,6 @@ interface EditorCanvasProps {
   /** Persistent ruler guides (editor-session only) */
   guides?: Guide[];
   onGuidesChange?: (guides: Guide[]) => void;
-  /** When true, render bleed area + crop marks; disable editing */
-  printMode?: boolean;
 }
 
 /* ── Guide lines state ── */
@@ -283,11 +281,6 @@ function snapToGuides(
   return { xPx: snappedX, yPx: snappedY, activeGuideIds };
 }
 
-/* ── Print mode constants ── */
-
-const BLEED_MM = 3;
-const CROP_GAP_MM = 1; // gap between crop mark and page edge (mm)
-
 /* ── Main canvas component ── */
 
 export function EditorCanvas({
@@ -303,7 +296,6 @@ export function EditorCanvas({
   previewMode = false,
   guides = [],
   onGuidesChange,
-  printMode = false,
 }: EditorCanvasProps) {
   const stageRef = useRef<Konva.Stage | null>(null);
   const transformerRef = useRef<Konva.Transformer | null>(null);
@@ -315,13 +307,6 @@ export function EditorCanvas({
   const stageWidth = mmToPx(page.widthMm, pxPerMm);
   const stageHeight = mmToPx(page.heightMm, pxPerMm);
   const gridStepPx = mmToPx(gridStepMm, pxPerMm);
-
-  // Print mode — bleed dimensions
-  const bleedPx = printMode ? mmToPx(BLEED_MM, pxPerMm) : 0;
-  const printStageWidth = stageWidth + bleedPx * 2;
-  const printStageHeight = stageHeight + bleedPx * 2;
-  const cropGapPx = mmToPx(CROP_GAP_MM, pxPerMm);
-  const cropStrokeWidth = mmToPx(0.25, pxPerMm);
 
   /* Attach / detach transformer when selection changes */
   useEffect(() => {
@@ -568,58 +553,36 @@ export function EditorCanvas({
       }
     : null;
 
-  // In print mode the stage is larger (bleed on all sides) and interactions are disabled
-  const isInteractive = !previewMode && !printMode;
+  const isInteractive = !previewMode;
 
   return (
     <Stage
       ref={stageRef}
-      width={printMode ? printStageWidth : stageWidth}
-      height={printMode ? printStageHeight : stageHeight}
+      width={stageWidth}
+      height={stageHeight}
       onMouseDown={isInteractive ? handleStageMouseDown : undefined}
       onMouseMove={isInteractive ? handleStageMouseMove : undefined}
       onMouseUp={isInteractive ? handleStageMouseUp : undefined}
     >
-      {/* ── Print mode: bleed background (extends past page edge) ── */}
-      {printMode && (
-        <Layer listening={false}>
-          {page.backgroundAsset ? (
-            <BackgroundImage
-              url={templatesApi.assetUrl(page.backgroundAsset)}
-              width={printStageWidth}
-              height={printStageHeight}
-            />
-          ) : (
-            <Rect
-              width={printStageWidth}
-              height={printStageHeight}
-              fill={page.backgroundColor ?? "#ffffff"}
-            />
-          )}
-        </Layer>
-      )}
-
-      {/* Layer 1: background (normal mode) */}
-      {!printMode && (
-        <Layer listening={false}>
-          {page.backgroundAsset ? (
-            <BackgroundImage
-              url={templatesApi.assetUrl(page.backgroundAsset)}
-              width={stageWidth}
-              height={stageHeight}
-            />
-          ) : (
-            <Rect
-              width={stageWidth}
-              height={stageHeight}
-              fill={page.backgroundColor ?? "#ffffff"}
-            />
-          )}
-        </Layer>
-      )}
+      {/* Layer 1: background */}
+      <Layer listening={false}>
+        {page.backgroundAsset ? (
+          <BackgroundImage
+            url={templatesApi.assetUrl(page.backgroundAsset)}
+            width={stageWidth}
+            height={stageHeight}
+          />
+        ) : (
+          <Rect
+            width={stageWidth}
+            height={stageHeight}
+            fill={page.backgroundColor ?? "#ffffff"}
+          />
+        )}
+      </Layer>
 
       {/* Layer 2: grid overlay (when gridVisible is true, edit mode only) */}
-      {gridVisible && gridStepPx > 1 && !printMode && (
+      {gridVisible && gridStepPx > 1 && (
         <GridOverlay
           stageWidth={stageWidth}
           stageHeight={stageHeight}
@@ -629,10 +592,7 @@ export function EditorCanvas({
       )}
 
       {/* Layer 3: interactive elements + transformer */}
-      <Layer
-        x={printMode ? bleedPx : 0}
-        y={printMode ? bleedPx : 0}
-      >
+      <Layer>
         {sortedElements.map((el) => {
           const handlers = makeElementHandlers(el);
           return (
@@ -652,22 +612,20 @@ export function EditorCanvas({
             />
           );
         })}
-        {!printMode && (
-          <Transformer
-            ref={transformerRef}
-            rotateEnabled={!previewMode}
-            borderStroke="#3b82f6"
-            borderStrokeWidth={1.5}
-            anchorStroke="#3b82f6"
-            anchorFill="#ffffff"
-            anchorSize={8}
-            anchorCornerRadius={2}
-          />
-        )}
+        <Transformer
+          ref={transformerRef}
+          rotateEnabled={!previewMode}
+          borderStroke="#3b82f6"
+          borderStrokeWidth={1.5}
+          anchorStroke="#3b82f6"
+          anchorFill="#ffffff"
+          anchorSize={8}
+          anchorCornerRadius={2}
+        />
       </Layer>
 
       {/* Layer 4: alignment guides (top, non-interactive) */}
-      {!printMode && (alignmentGuides.v.length > 0 || alignmentGuides.h.length > 0) && (
+      {(alignmentGuides.v.length > 0 || alignmentGuides.h.length > 0) && (
         <Layer listening={false}>
           {alignmentGuides.v.map((x, i) => (
             <KonvaLine
@@ -693,7 +651,7 @@ export function EditorCanvas({
       )}
 
       {/* Layer 5: persistent ruler guides — draggable, cyan (edit mode only) */}
-      {guides.length > 0 && !printMode && (
+      {guides.length > 0 && (
         <Layer>
           {guides.map((g) => {
             const posPx = g.positionMm * pxPerMm;
@@ -755,7 +713,7 @@ export function EditorCanvas({
       )}
 
       {/* Layer 6: box-select rectangle overlay */}
-      {boxRect && !printMode && (
+      {boxRect && (
         <Layer listening={false}>
           <Rect
             x={boxRect.x}
@@ -771,79 +729,6 @@ export function EditorCanvas({
         </Layer>
       )}
 
-      {/* Layer 7: print mode crop marks + bleed label */}
-      {printMode && (
-        <Layer listening={false}>
-          {/* Top-left crop marks */}
-          {/* vertical: from top of stage to (bleedPx - gap) */}
-          <KonvaLine
-            points={[bleedPx, 0, bleedPx, bleedPx - cropGapPx]}
-            stroke="#000000"
-            strokeWidth={cropStrokeWidth}
-            listening={false}
-          />
-          {/* horizontal: from left of stage to (bleedPx - gap) */}
-          <KonvaLine
-            points={[0, bleedPx, bleedPx - cropGapPx, bleedPx]}
-            stroke="#000000"
-            strokeWidth={cropStrokeWidth}
-            listening={false}
-          />
-
-          {/* Top-right crop marks */}
-          <KonvaLine
-            points={[printStageWidth - bleedPx, 0, printStageWidth - bleedPx, bleedPx - cropGapPx]}
-            stroke="#000000"
-            strokeWidth={cropStrokeWidth}
-            listening={false}
-          />
-          <KonvaLine
-            points={[printStageWidth - bleedPx + cropGapPx, bleedPx, printStageWidth, bleedPx]}
-            stroke="#000000"
-            strokeWidth={cropStrokeWidth}
-            listening={false}
-          />
-
-          {/* Bottom-left crop marks */}
-          <KonvaLine
-            points={[bleedPx, printStageHeight - bleedPx + cropGapPx, bleedPx, printStageHeight]}
-            stroke="#000000"
-            strokeWidth={cropStrokeWidth}
-            listening={false}
-          />
-          <KonvaLine
-            points={[0, printStageHeight - bleedPx, bleedPx - cropGapPx, printStageHeight - bleedPx]}
-            stroke="#000000"
-            strokeWidth={cropStrokeWidth}
-            listening={false}
-          />
-
-          {/* Bottom-right crop marks */}
-          <KonvaLine
-            points={[printStageWidth - bleedPx, printStageHeight - bleedPx + cropGapPx, printStageWidth - bleedPx, printStageHeight]}
-            stroke="#000000"
-            strokeWidth={cropStrokeWidth}
-            listening={false}
-          />
-          <KonvaLine
-            points={[printStageWidth - bleedPx + cropGapPx, printStageHeight - bleedPx, printStageWidth, printStageHeight - bleedPx]}
-            stroke="#000000"
-            strokeWidth={cropStrokeWidth}
-            listening={false}
-          />
-
-          {/* Bleed label */}
-          <KonvaText
-            x={2}
-            y={2}
-            text={`Bleed ${BLEED_MM}mm`}
-            fontSize={Math.max(8, mmToPx(2.5, pxPerMm))}
-            fontFamily="Inter, system-ui, sans-serif"
-            fill="#64748b"
-            listening={false}
-          />
-        </Layer>
-      )}
     </Stage>
   );
 }
