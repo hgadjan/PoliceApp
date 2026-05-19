@@ -1,12 +1,15 @@
 "use client";
 import Link from "next/link";
+import { useState } from "react";
 import dayjs from "dayjs";
+import { useQueryClient } from "@tanstack/react-query";
 import { IconPencil, IconEye, IconId } from "@tabler/icons-react";
 import type { Agent } from "@/types/agent";
 import type { Grade } from "@/types/grade";
 import type { Corps } from "@/types/corps";
 import { agentsApi } from "@/lib/api/agents";
 import { initials } from "@/lib/format";
+import { PhotoEditorModal } from "@/components/agents/photo-editor/photo-editor-modal";
 import styles from "./dossier.module.css";
 
 interface Props {
@@ -36,6 +39,14 @@ export function DossierHero({
   const dossierNum = `DOSS-${agent.matricule}-PN`;
   const filedOn = agent.created_at ? dayjs(agent.created_at).format("DD.MM.YYYY") : "—";
 
+  const [editorOpen, setEditorOpen] = useState(false);
+  const queryClient = useQueryClient();
+
+  const handlePhotoSaved = () => {
+    queryClient.invalidateQueries({ queryKey: ["agent", agent.id] });
+    queryClient.invalidateQueries({ queryKey: ["agents"] });
+  };
+
   return (
     <>
       <div className={styles.stamp} aria-hidden="true">
@@ -54,7 +65,19 @@ export function DossierHero({
 
       <div className={styles.hero}>
         <div>
-          <div className={styles.photoCard}>
+          <div
+            className={`${styles.photoCard} ${styles.photoEditTrigger}`}
+            onClick={() => setEditorOpen(true)}
+            role="button"
+            tabIndex={0}
+            aria-label="Éditer la photo de l'agent"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setEditorOpen(true);
+              }
+            }}
+          >
             <div className={styles.photoFrame}>
               {photoSrc ? (
                 <img src={photoSrc} alt={`${agent.nom} ${agent.prenom}`} />
@@ -104,6 +127,16 @@ export function DossierHero({
           </div>
         </div>
       </div>
+
+      {editorOpen && (
+        <PhotoEditorModal
+          opened={editorOpen}
+          onClose={() => setEditorOpen(false)}
+          source={agentsApi.photoUrl(agent.matricule)}
+          matricule={agent.matricule}
+          onSaved={handlePhotoSaved}
+        />
+      )}
     </>
   );
 }
