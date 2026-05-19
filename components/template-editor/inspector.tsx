@@ -1024,7 +1024,7 @@ export function Inspector({
           value="properties"
           style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}
         >
-          <PropertiesContent />
+          {PropertiesContent()}
         </Tabs.Panel>
 
         {/* ── CALQUES panel ── */}
