@@ -1,30 +1,28 @@
-/* === Tokens scoped to the dossier === */
+/* === Tokens scoped to the dossier (slate light theme) === */
 .dossier {
-  --paper:    #f3ead4;
-  --paper-2:  #ede0bf;
-  --ink:      #2a1f10;
-  --rule:     #8b6f3a;
+  --paper:    #ffffff;
+  --paper-2:  #f8fafc;
+  --ink:      #0f172a;
+  --rule:     #94a3b8;
+  --rule-2:   #e2e8f0;
   --stamp:    #b91c1c;
   --active:   #166534;
-  --mono:     "Courier New", "Courier", monospace;
+  --mono:     "JetBrains Mono", "Menlo", "Monaco", monospace;
 
   position: relative;
-  background:
-    radial-gradient(ellipse at top, rgba(120, 80, 30, 0.08), transparent 60%),
-    radial-gradient(ellipse at bottom right, rgba(120, 80, 30, 0.06), transparent 70%),
-    var(--paper);
+  background: var(--paper);
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 14px;
   line-height: 1.5;
-  border: 1px solid #c8b27a;
+  border: 1px solid var(--rule-2);
   border-radius: 8px;
   padding: 28px 30px;
-  box-shadow: inset 0 0 60px rgba(120, 80, 30, 0.12);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   overflow: hidden;
 }
 
-/* Horizontal typewriter lines, behind everything but interactive */
+/* Subtle horizontal rules, like ruled paper but barely there */
 .dossier::before {
   content: "";
   position: absolute;
@@ -32,9 +30,9 @@
   background-image: repeating-linear-gradient(
     0deg,
     transparent 0px,
-    transparent 26px,
-    rgba(120, 80, 30, 0.05) 26px,
-    rgba(120, 80, 30, 0.05) 27px
+    transparent 27px,
+    rgba(15, 23, 42, 0.025) 27px,
+    rgba(15, 23, 42, 0.025) 28px
   );
   pointer-events: none;
 }
@@ -53,8 +51,8 @@
 }
 
 .kpi {
-  border: 1px solid var(--ink);
-  background: rgba(255, 255, 255, 0.35);
+  border: 1px solid var(--rule-2);
+  background: var(--paper-2);
   padding: 10px 12px;
 }
 
@@ -84,8 +82,8 @@
 }
 
 .panel {
-  border: 1px solid var(--ink);
-  background: rgba(255, 255, 255, 0.4);
+  border: 1px solid var(--rule-2);
+  background: var(--paper-2);
   padding: 14px 16px;
 }
 
@@ -97,7 +95,7 @@
   text-transform: uppercase;
   margin: 0 0 10px;
   padding-bottom: 6px;
-  border-bottom: 2px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
 }
 
 .row {
@@ -105,7 +103,7 @@
   justify-content: space-between;
   align-items: baseline;
   padding: 6px 0;
-  border-bottom: 1px dashed rgba(42, 31, 16, 0.25);
+  border-bottom: 1px dashed var(--rule-2);
   font-size: 13px;
 }
 
@@ -127,13 +125,13 @@
 
 .twoCol {
   display: grid;
-  grid-template-columns: 1.1fr 1fr;
+  grid-template-columns: 1fr 1.15fr;
   gap: 14px;
 }
 
 .cardSlot {
-  background: rgba(255, 255, 255, 0.5);
-  border: 1px solid var(--rule);
+  background: var(--paper);
+  border: 1px solid var(--rule-2);
   padding: 12px;
   min-height: 380px;
   display: flex;
@@ -145,15 +143,15 @@
 }
 
 .cardSlot:hover {
-  background: rgba(255, 255, 255, 0.65);
+  background: var(--paper-2);
 }
 
 .cardIframe {
-  width: 204px;        /* 54mm @ 96dpi */
-  height: 323px;       /* 85.6mm @ 96dpi */
+  width: 420px;        /* 2 × 54mm @ 96dpi + 10px gap */
+  max-width: 100%;
+  height: 330px;       /* 85.6mm @ 96dpi + a little breathing room */
   border: none;
   background: transparent;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
   pointer-events: none;
 }
 
@@ -198,7 +196,7 @@
 }
 
 .btnPrim:hover {
-  background: #0e0a04;
+  background: #1e293b;
 }
 
 .btn:disabled {
@@ -222,7 +220,7 @@
   justify-content: space-between;
   align-items: center;
   border: 2px solid var(--ink);
-  background: rgba(255, 255, 255, 0.4);
+  background: var(--paper);
   padding: 10px 14px;
   margin-bottom: 18px;
   font-family: var(--mono);
@@ -250,11 +248,11 @@
 /* Photo card with paper-clip */
 .photoCard {
   position: relative;
-  background: #fff;
+  background: var(--paper);
   padding: 8px 8px 28px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--rule-2);
   transform: rotate(-1.5deg);
-  box-shadow: 3px 4px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: 3px 4px 12px rgba(15, 23, 42, 0.08);
 }
 
 .photoCard::before {
@@ -273,7 +271,7 @@
 
 .photoFrame {
   aspect-ratio: 3 / 4;
-  background: linear-gradient(135deg, #5a4a30 0%, #8b7355 100%);
+  background: linear-gradient(135deg, #334155 0%, #64748b 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -288,7 +286,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: sepia(0.25) contrast(0.95);
 }
 
 .photoCaption {
@@ -298,6 +295,7 @@
   letter-spacing: 0.15em;
   margin-top: 6px;
   color: var(--rule);
+  opacity: 0.7;
 }
 
 /* Identity block */
