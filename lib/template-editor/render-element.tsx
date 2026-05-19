@@ -96,6 +96,7 @@ export function RenderText({
   // Compute effective font size based on fitMode
   const maxFontPx = fontSize; // user's fontSize already in px (from ptToPx)
   let effectiveFontPx = fontSize;
+  let effectiveLineHeight = el.lineHeight ?? 1.2;
 
   if (el.fitMode === "shrink" || el.fitMode === "fill") {
     const isFill = el.fitMode === "fill";
@@ -117,6 +118,20 @@ export function RenderText({
       wrap: !isFill,
       measure,
     });
+    // To prevent the rendered line-box from overflowing (the binary search
+    // used the tight glyph height, but Konva's default line-height = 1.2
+    // would make the line-box larger than the box), constrain line-height
+    // so the line-box matches the actual glyph height at the chosen fontPx.
+    const finalMetrics = measure(effectiveFontPx);
+    if (isFill) {
+      // Single line: line-box = glyph height
+      effectiveLineHeight = Math.max(0.1, finalMetrics.height / effectiveFontPx);
+    } else {
+      // Multi-line: cap line-height so the total wrapped height fits the box
+      // (the search already considered line-height for wrap counting, but
+      // browser may still render a touch taller; clamp to be safe)
+      effectiveLineHeight = Math.min(el.lineHeight ?? 1.2, h / Math.max(effectiveFontPx, 1));
+    }
   }
 
   return (
@@ -136,7 +151,7 @@ export function RenderText({
       align={el.align}
       verticalAlign="middle"
       letterSpacing={el.letterSpacing ? el.letterSpacing * effectiveFontPx : 0}
-      lineHeight={el.lineHeight ?? 1.2}
+      lineHeight={effectiveLineHeight}
       wrap={el.fitMode === "fill" ? "none" : "word"}
       draggable={draggable}
       onClick={(e) => onSelect(e.evt.shiftKey)}

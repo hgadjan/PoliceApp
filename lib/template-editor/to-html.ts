@@ -310,7 +310,20 @@ const FIT_TEXT_SCRIPT = `
       else hi = mid;
     }
     el.style.fontSize = lo + 'px';
-    if (mode === 'fill') el.style.whiteSpace = 'nowrap';
+    // Prevent the rendered line-box from overflowing the box: the search
+    // used the tight glyph height, but the browser's default line-height
+    // adds leading. Set line-height to match the glyph height so the
+    // line-box equals the visible text.
+    var finalFontStr = fontStyle + ' ' + fontWeight + ' ' + lo + 'px ' + fontFamily;
+    if (mode === 'fill') {
+      var finalH = measureSingle(text, lo, finalFontStr, letterSpacingEm).height;
+      el.style.lineHeight = (finalH / lo) + '';
+      el.style.whiteSpace = 'nowrap';
+    } else {
+      // shrink/wrap: clamp line-height so multiple lines stay in the box
+      var capLH = boxH / lo;
+      if (capLH < lineHeight) el.style.lineHeight = capLH + '';
+    }
   }
 
   function runFit() {
